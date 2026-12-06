@@ -78,9 +78,10 @@ static uint32_t keys_down, btns_down;
 /* MIDI clock: the port's clock, which may jump about, and clock out (h1_clock_out): F8, FA and FC only */
 static volatile uint32_t clk_t;
 static uint32_t clk_now(void) { return clk_t += 1000u; }
-static void clock_out_check(uint8_t status, uint32_t frame)
+static void clock_out_check(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame)
 {
-    if ((status != 0xF8 && status != 0xFA && status != 0xFC) || frame > 4096u)
+    int note = (status & 0xE0) == 0x80 && d1 < 128 && d2 < 128;
+    if ((status != 0xF8 && status != 0xFA && status != 0xFC && !note) || frame > 4096u)
         die("a clock out that is not one", status, (int)frame, 0, 0);
 }
 
