@@ -557,6 +557,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 #endif
     }
     us = US(plat_ticks24() - t0);
+    h1_load((int)(us * 100u / (n * 1000000u / 44100u)));
     pf_audio += us;
     pf_blocks++;
     if (us > pf_audio_max)

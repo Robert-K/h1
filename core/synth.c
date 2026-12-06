@@ -195,11 +195,12 @@ static f32 load_s;
 static uint32_t load_t;
 void eng_load(int pct)
 {
-    load_s += ((f32)iclamp(pct, 0, 400) - load_s) * 0.05f;
-    if (++load_t < 48u)
+    f32 x = (f32)iclamp(pct, 0, 400);
+    load_s += (x - load_s) * (x > load_s ? 0.5f : 0.02f);   /* (the peaks: an average under the limit still crackles) */
+    if (++load_t < 8u)
         return;
     load_t = 0;
-    if (load_s > 88.0f && vcap > 3)
+    if (load_s > 85.0f && vcap > 3)
         vcap--;
     else if (load_s < 60.0f && vcap < NVOICE)
         vcap++;
@@ -232,13 +233,25 @@ static void voice_on_part(int note, int part, int seq, int lay, int vel)
                 v = &voices[i];
             }
     }
-    if (!v) {
+    if (!v) {                                    /* (all held: the oldest of this part and layer's own, so a new note
+                                                  * doesn't cut a pad held on another; with none, the quietest) */
         uint32_t best = 0xFFFFFFFFu;
+        f32 low = 1e9f;
         for (i = 0; i < NVOICE; i++)
-            if (voices[i].stage && voices[i].stamp < best) {
+            if (voices[i].stage && voices[i].part == part && voices[i].lay == lay && voices[i].stamp < best) {
                 best = voices[i].stamp;
                 v = &voices[i];
             }
+        if (!v) {
+            for (i = 0; i < NVOICE; i++)
+                if (voices[i].stage && voices[i].env * voices[i].vamp < low)
+                    low = voices[i].env * voices[i].vamp;
+            for (i = 0; i < NVOICE; i++)
+                if (voices[i].stage && voices[i].env * voices[i].vamp <= low * 1.05f && voices[i].stamp < best) {
+                    best = voices[i].stamp;
+                    v = &voices[i];
+                }
+        }
     }
     /* Taken over while it still sounds: what it was last putting out is kept, and the new note starts from
      * there and lets go of the difference over a millisecond or two (the mix, in block()). Without that a
@@ -1952,6 +1965,17 @@ static void block(f32 *L, f32 *R)
         for (i = n = 0; i < NVOICE; i++)
             n += voices[i].stage != 0;
         fast_rel = n > vcap;
+        for (i = n = 0; i < NVOICE; i++)
+            n += voices[i].stage && voices[i].gate;
+        if (n > vcap) {                          /* (held notes alone are over the cap: the quietest lets go) */
+            Voice *q = 0;
+            for (i = 0; i < NVOICE; i++)
+                if (voices[i].stage && voices[i].gate &&
+                    (!q || voices[i].env * voices[i].vamp < q->env * q->vamp))
+                    q = &voices[i];
+            q->gate = 0;
+            q->stage = 4;
+        }
     }
 
     for (n = 0; n < CTRL; n++)
