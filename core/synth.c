@@ -1862,6 +1862,9 @@ static void clock_send(f32 dticks)
     }
 }
 
+const void *volatile eng_load_p;
+volatile uint32_t eng_load_n;
+
 static void handle(uint32_t e)
 {
     int type = (int)(e >> 8 & 255u), a = (int)(e & 255u), vel = (int)(e >> 16 & 127u), midi = (int)(e >> 23 & 1u);
@@ -1873,6 +1876,17 @@ static void handle(uint32_t e)
     case EV_CUE: cue_start(a); break;
     case EV_SUSTAIN: sustain(a & 1); break;
     case EV_CLEAR_LAY: clear_layer(a); break;
+    case EV_LOAD: {
+        int run = seq_running();
+        step_stop();
+        loop_release();
+        h1_loop_load(eng_load_p, eng_load_n);
+        if (run && st.seq[0] == SEQ_STEP)
+            step_start();
+        else if (run && loop_state == LOOP_IDLE)
+            loop_start();
+        break;
+    }
     case EV_UNLATCH: unlatch(); phys_down = 0; break;
     case EV_INST:
         if (a < NINST && a != cur_i) {

@@ -6,8 +6,9 @@ tap SEQ
 turn SELECT 3
 turn K3 1
 tap HOME
-tap SAVE
-wait 500
+# (the settings written by themselves: with no note for half a minute, even if not quite silent)
+wait 32000
+expect store_writes >0
 tap REC
 wait 100
 key 12 down

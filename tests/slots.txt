@@ -1,0 +1,98 @@
+# Loop slots in the flash (app.c's slot_put and slot_get): SAVE + a white key stores the loop and its song, SEL +
+# one loads it, and the ring then keeps what was loaded through a power-off. Run by tests/run_tests.sh in fm1-base's
+# host simulator: ./build.sh --host, then app/build/host/h1_host tests/slots.txt app/build/host
+wait 600
+# KEY VEL 127: the simulator's keys have no sensing behind them, which TOUCH would wait for
+tap SEQ
+turn SELECT 3
+turn K3 1
+tap HOME
+# (the settings written by themselves: with no note for half a minute, even if not quite silent)
+wait 32000
+expect store_writes >0
+tap REC
+wait 100
+key 12 down
+wait 300
+key 12 up
+wait 500
+key 16 down
+wait 300
+key 16 up
+wait 400
+tap REC
+wait 1500
+# playing: no store (STOP TO SAVE)
+press SAVE
+wait 100
+key 4 down
+wait 100
+key 4 up
+release SAVE
+wait 200
+expect data.0xA1000 255
+tap PLAY
+wait 300
+# stopped: SAVE + the third white key, slot 3, at 0x97000 + 2 x 20 KiB (its header: "H1SS")
+press SAVE
+wait 100
+key 4 down
+wait 100
+key 4 up
+release SAVE
+wait 300
+expect data.0xA1000 0x48
+expect data.0xA1001 0x31
+expect data.0xA1002 0x53
+expect data.0xA1003 0x53
+# the loop cleared; slot 1 is empty (SLOT 1 EMPTY), so SEL + its key leaves it so
+press REC
+wait 3300
+release REC
+tap REC
+wait 500
+press SEL
+wait 100
+key 0 down
+wait 100
+key 0 up
+release SEL
+wait 200
+# SEL + slot 3: the loop back, and it plays
+press SEL
+wait 100
+key 4 down
+wait 100
+key 4 up
+release SEL
+wait 200
+tap PLAY
+peakreset
+wait 3000
+expect peak_db_min -50
+# a power-off: the ring took the loaded loop, so it is there after
+power
+wait 600
+tap PLAY
+peakreset
+wait 3000
+expect peak_db_min -50
+# and slot 3 is still there after a power-off: the loop cleared, and loaded back
+tap PLAY
+wait 300
+press REC
+wait 3300
+release REC
+tap REC
+wait 500
+press SEL
+wait 100
+key 4 down
+wait 100
+key 4 up
+release SEL
+wait 200
+tap PLAY
+peakreset
+wait 3000
+expect peak_db_min -50

@@ -244,7 +244,7 @@ static void poke(int with_sound)
                 sum ^= p[i];
             (void)h1_silent();
             (void)h1_screen();
-            (void)h1_state_asked();
+            (void)h1_state_dirty();
         }
         /* (the MIDI extras in: bend, the wheel, the pedal, on any channel) */
         if (below(3) == 0) {

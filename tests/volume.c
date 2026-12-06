@@ -396,14 +396,14 @@ int main(void)
     inst(5);
     set_vol(60);
     inst(2);
-    hold(H1_BTN_SAVE, 1300);
-    CHECK(vol() == 30, "SAVE held to the algorithm's reset: the volume is the instrument's, and stays");
-    hold(H1_BTN_SAVE, 2800);
-    CHECK(vol() == 100 && h1_instrument_volume(5) == 60, "SAVE held to the instrument's reset: it is at full, the others as they were");
+    hold(H1_BTN_ENV, 1300);
+    CHECK(vol() == 30, "ENV held to the algorithm's reset: the volume is the instrument's, and stays");
+    hold(H1_BTN_ENV, 2800);
+    CHECK(vol() == 100 && h1_instrument_volume(5) == 60, "ENV held to the instrument's reset: it is at full, the others as they were");
     set_vol(45);
-    hold(H1_BTN_SAVE, 4600);
+    hold(H1_BTN_ENV, 4600);
     for (i = 0; i < NINST; i++)
-        CHECK(h1_instrument_volume(i) == 100, "SAVE held to the end: every instrument at full");
+        CHECK(h1_instrument_volume(i) == 100, "ENV held to the end: every instrument at full");
 
     /* ---- MASTER after it has been the instrument's: everything's volume waits for the knob ---- */
     h1_init(44100);

@@ -573,6 +573,62 @@ static void ring_step(void)
     }
 }
 
+/* ---- loop slots (h1_slots): a loop and its song kept apart from the ring, H1_NSLOT of them under it, each
+ * as one record at the start of its own RING_SECT sectors: a header page (magic, length, CRC-32), the blob after.
+ * Stored only while the sequencer is stopped: the erases stall the sound. */
+#define SLOT_BASE PLAT_DATA_LO
+#define SLOT_MAGIC 0x53533148u                   /* "H1SS" */
+typedef char slots_under_the_ring[SLOT_BASE + H1_NSLOT * RING_SLOT_BYTES <= RING_BASE ? 1 : -1];
+static uint32_t slot_off(int i) { return SLOT_BASE + (uint32_t)i * RING_SLOT_BYTES; }
+static uint32_t slots_used(void)
+{
+    uint32_t m = 0;
+    int i;
+    for (i = 0; i < H1_NSLOT; i++) {
+        const uint8_t *h = plat_data(slot_off(i));
+        if (h && rd32(h) == SLOT_MAGIC && rd32(h + 4) <= RING_MAX)
+            m |= 1u << i;
+    }
+    return m;
+}
+static const uint8_t *slot_whole(int i)
+{
+    const uint8_t *h = plat_data(slot_off(i));
+    return (slots_used() >> i & 1u) && crc32_of(h + RING_BODY, rd32(h + 4)) == rd32(h + 8) ? h : 0;
+}
+static const void *slot_get(int i, uint32_t *size)
+{
+    const uint8_t *h = slot_whole(i);
+    if (!h)
+        return 0;
+    *size = rd32(h + 4);
+    ring_force = 1;                              /* (the ring keeps what is loaded through a power-off) */
+    return h + RING_BODY;
+}
+static int slot_put(int i, const void *loop, uint32_t n, const void *song, uint32_t sn)
+{
+    uint8_t page[RING_PAGE];
+    const uint8_t *a = (const uint8_t *)loop, *b = (const uint8_t *)song;
+    uint32_t off = slot_off(i), at, k, crc = 0xFFFFFFFFu;
+    if (n + sn > RING_MAX)
+        return -1;
+    for (k = 0; k < RING_SECT; k++)
+        if (plat_data_erase(off + k * 4096u) != 0)
+            return -1;
+    for (at = 0; at < n + sn; at += RING_PAGE) {
+        uint32_t m = n + sn - at < RING_PAGE ? n + sn - at : RING_PAGE;
+        for (k = 0; k < m; k++)
+            page[k] = at + k < n ? a[at + k] : b[at + k - n];
+        crc = crc32_run(crc, page, m);
+        if (plat_data_write(off + RING_BODY + at, page, m) != 0)
+            return -1;
+    }
+    wr32(page, SLOT_MAGIC);
+    wr32(page + 4, n + sn);
+    wr32(page + 8, ~crc);
+    return plat_data_write(off, page, 12) != 0 || !slot_whole(i) ? -1 : 0;
+}
+
 #ifdef PLAT_HOST
 static void ring_dump(void)
 {
@@ -595,6 +651,7 @@ void app_init(void)
     h1_clock_source(now24, 24000000u);
     h1_clock_out(clock_out);
     h1_usb_host_fn(usb_host);
+    h1_slots(slots_used, slot_get, slot_put);
 #if TWO_CORES
     if (plat_cpu2_set(1) == 0)                              /* (app_init is the one moment it can start) */
         h1_two_cores(core2_run, core2_wait);
@@ -790,7 +847,7 @@ void app_frame(void)
         dirty_wait = 1;
         dirty_ms = plat_ms();
     }
-    if (dirty_wait && (h1_silent() || h1_state_asked() || plat_ms() - dirty_ms > 30000u)) {
+    if (dirty_wait && (h1_silent() || plat_ms() - dirty_ms > 30000u)) {
         uint32_t size;
         const void *p = h1_state(&size);
         dirty_wait = 0;

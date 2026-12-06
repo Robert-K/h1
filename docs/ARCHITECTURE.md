@@ -159,7 +159,15 @@ far it got), so the records after it are still found; a slot whose next header i
 after it are not (a power-off mid-save) takes no more until it is erased. Slots other than the loop's are
 erased at start, before the sound, or once the loop is stopped and nothing sounds. A record holds a blob
 of up to 20,224 bytes (`H1_LOOP_MAX` must stay under it). Before
-the ring the loop was store object `OBJ_LOOP` (0xDE000); it is read once, when the ring holds none. The step
+the ring the loop was store object `OBJ_LOOP` (0xDE000); it is read once, when the ring holds none.
+
+Loop slots: eight loops kept apart from the ring, under it (app.c `slot_put` / `slot_get`, 0x97000..0xBEFFF,
+five sectors each, one record at a slot's start: a header page, magic `H1SS`, length and CRC-32, then the loop
+and song blobs as the ring has them). The core does the gestures (`h1_slots`: SAVE or SEL with a white key) and
+the port the flash. A store erases its five sectors at once, so it is refused while the sequencer runs. A load
+is `EV_LOAD`: the engine stops what plays, takes the blob straight from the flash with `h1_loop_load` (in the
+render, which runs only when no erase or write is under way) and starts again if it played; `slot_get` sets
+`ring_force`, so the ring then keeps the loaded loop through a power-off. The step
 pattern is 64 steps of up to eight notes, on a 1/8, 1/16 or 1/32 grid, and is saved with the
 rest of the state. `eng_seq_info` gives the picture what it needs to draw the progress line or
 the notches.

@@ -45,6 +45,13 @@ seconds it still asks `TAP REC: CLEAR ALL`. Without LAYERS, the lot, as before.
 **The LFO page** draws its LFO right of the title: a cycle of SHAPE, as tall as DEPTH, and a dot riding it where
 the LFO is now, at its RATE.
 
+**Loop slots**: eight places for a loop and its song (the steps, the layers, SONG's parts, the sequencer's
+settings), on the first eight white keys. SAVE + a key stores, stopped only (`SAVED 3`, `STOP TO SAVE`); SEL + a key
+loads, playing on if the loop played (`LOADED 3`, `SLOT 3 EMPTY`). Holding SAVE or SEL lights the used slots.
+- The resets move from SAVE to **ENV** (hold: the algorithm, two seconds the instrument, four everything).
+- A tap of SAVE no longer saves at once: everything saves by itself. It lights the used slots and says how to store.
+- SEL and ENV open their pages as they come up, as LFO, GLO and SEQ do.
+
 **Room in the flash**: the code that runs from RAM is stored packed and unpacked at start (fm1-base's
 boot_pack), giving back about 34 KB of the app's flash, which was nearly full.
 

@@ -44,9 +44,8 @@ said HOME
 midi B0 77 01
 wait 100
 said PERF. FPS
-# SAVE writes the settings, and a restart keeps them
-tap SAVE
-wait 200
+# the settings are written by themselves, once nothing sounds, and a restart keeps them
+wait 2500
 reboot
 wait 600
 turn ALGO 1
@@ -103,7 +102,6 @@ release SEQ
 wait 200
 said LAYERS OFF
 # (the settings are written once nothing sounds: the last notes' tails first)
-tap SAVE
 wait 4000
 # a start that failed (a crash or a hang in its first 30 seconds): the next one leaves the saved
 # state alone and comes up as new, and the start after that has the saved state again

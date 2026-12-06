@@ -1,5 +1,5 @@
 /* The four home knobs belong to the algorithm: every algorithm of every instrument has its own, and
- * hold SAVE puts them back, a step further the longer it is held (the algorithm, the instrument,
+ * hold ENV puts them back, a step further the longer it is held (the algorithm, the instrument,
  * everything). Run by tests/run_tests.sh: the core alone, its panel worked as a hand would.
  * Also here, since it came with the same saved state: a step holds eight notes.
  *
@@ -283,7 +283,7 @@ int main(void)
         CHECK(ok, "and TILT and PLUNK as new");
     }
 
-    /* ---- hold SAVE: the algorithm, then the instrument, then everything ---- */
+    /* ---- hold ENV: the algorithm, then the instrument, then everything ---- */
     h1_init(44100);
     go(100);
     to(4, 2);
@@ -298,10 +298,11 @@ int main(void)
     tap(H1_BTN_HOME);
     tap(H1_BTN_SAVE);
     CHECK(are(5, 6, 7, 8), "a tap of SAVE resets nothing");
-    hold(H1_BTN_SAVE, 600);
-    CHECK(are(5, 6, 7, 8), "nor does a short hold");
-    hold(H1_BTN_SAVE, 1300);
-    CHECK(as_new() && h1_algorithm() == 6, "hold SAVE: the algorithm in hand's knobs are as new");
+    hold(H1_BTN_ENV, 600);
+    tap(H1_BTN_HOME);                            /* (a short hold is a tap: its page) */
+    CHECK(are(5, 6, 7, 8), "nor does a short hold of ENV");
+    hold(H1_BTN_ENV, 1300);
+    CHECK(as_new() && h1_algorithm() == 6, "hold ENV: the algorithm in hand's knobs are as new");
     to(4, 2);
     CHECK(are(1, 2, 3, 4), "and the instrument's other algorithms are left alone");
     tap(H1_BTN_FX);
@@ -309,7 +310,7 @@ int main(void)
     tap(H1_BTN_HOME);
     to(4, 6);
     set4(5, 6, 7, 8);
-    hold(H1_BTN_SAVE, 2800);
+    hold(H1_BTN_ENV, 2800);
     CHECK(h1_instrument() == 4 && all_as_new(4), "held on: every algorithm of the instrument is as new");
     tap(H1_BTN_FX);
     CHECK(knob(0) == insts[4]->def.fx[0], "and its pages");
@@ -318,7 +319,7 @@ int main(void)
     CHECK(are(9, 9, 9, 9), "and another instrument is left alone");
     to(4, 6);
     set4(5, 6, 7, 8);
-    hold(H1_BTN_SAVE, 4600);
+    hold(H1_BTN_ENV, 4600);
     for (i = 0; i < NINST; i++)
         CHECK(all_as_new(i), "held four seconds: every instrument is as new");
 

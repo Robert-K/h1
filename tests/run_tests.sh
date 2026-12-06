@@ -19,6 +19,8 @@ rm -f "$out/export.syx"
 python3 tools/h1_loop_mid.py "$out/export.syx" "$out/export.mid" > "$out/export.txt"
 cat "$out/export.txt"
 grep -q "h1 loop: 51 notes, 3 tracks" "$out/export.txt"
+# loop slots in the flash: stored, loaded, and the loaded loop kept through a power-off
+"$out/h1_host" tests/slots.txt "$out"
 # KEY VEL TOUCH: the keys at the velocity the sensing reads; CLOCK OUT's start and stop over USB
 "$out/h1_host" tests/touch.txt "$out"
 # stems (USB audio's channels 3..10): three layers and the instrument in hand, each on its own pair, adding up to the master
@@ -108,6 +110,10 @@ ASAN_OPTIONS=detect_leaks=0 build/h1lfokey
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/lastlayer.c -o build/h1lastlayer -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1lastlayer
+# loop slots: SAVE + a key stores (stopped), SEL + a key loads (playing on), the resets on ENV
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/slots.c -o build/h1slots -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1slots
 # g_line against a distance worked out in floats at every pixel: never more than one ink level off
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/gfx.c tests/lines.c -o build/h1lines -lm

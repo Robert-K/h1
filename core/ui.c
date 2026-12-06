@@ -8,16 +8,17 @@
  *   FX SEL ENV LFO GLO ARP SEQ   open that page; again, or HOME, goes back
  *   SEQ held   swaps the sequencer between LOOP and STEP
  *   GLO held   the metronome: while recording, always, or off
- *              (a hold never does the tap as well: GLO, SEQ, HOME, SAVE, REC and EDIT tap on release)
+ *              (a hold never does the tap as well: SEL, ENV, LFO, GLO, SEQ, HOME, SAVE, REC and EDIT tap on release)
  *   EDIT       pins the knob strip on the home screen (writing steps: a rest)
  *   EDIT held  with SELECT or MASTER: the volume of the instrument in hand, beside MASTER alone, which
  *              is everything's. Either one shows as a ring in the middle of the screen, GLOBAL or
  *              INSTRUMENT. After MASTER has been the instrument's, everything's volume stays where it
  *              was until the knob is turned back through it.
- *   SAVE       saves now; held, resets the four knobs of the algorithm in hand; held on, this
- *              instrument (every algorithm's knobs and its pages); held four seconds, every
- *              instrument and the KEYS and GLOBAL pages (the sequencer and what it holds are left
- *              alone)
+ *   SAVE SEL   with a white key: store the loop and its song in that slot (stopped), or load it;
+ *              held, the used slots lit (everything else saves by itself)
+ *   ENV held   resets the four knobs of the algorithm in hand; held on, this instrument (every
+ *              algorithm's knobs and its pages); held four seconds, every instrument and the KEYS
+ *              and GLOBAL pages (the sequencer and what it holds are left alone)
  *   PLAY REC   the sequencer. Loop: REC arms a take, or overdubs while it plays. Step: REC is
  *              step-write. REC held clears.
  *   OCT- OCT+  octave, three each way, keys held moving with it; both, back to the middle
@@ -167,7 +168,7 @@ static int force_full = 1;
 static uint8_t rq[RQ_MAX][4];                    /* what is queued for the panel: x, y, w, h (h1_present_begin) */
 static int rq_n, rq_i;
 static uint32_t rq_bytes;
-static int dirty, save_asked;                    /* save_asked: SAVE pressed, saved even while a tail rings */
+static int dirty;
 static uint32_t dirty_ms;
 
 int ui_page(void) { return page; }
@@ -443,6 +444,57 @@ static APART int layview_button(int btn)
     return 1;
 }
 
+/* ---- loop slots: SAVE + a white key stores the loop and its song there, SEL + one loads (h1_slots) ---- */
+static uint32_t (*slot_used)(void);
+static const void *(*slot_get)(int slot, uint32_t *size);
+static int (*slot_put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn);
+static uint32_t slot_seen = 0x80000000u;         /* a tap of SAVE: the used slots lit a moment */
+void h1_slots(uint32_t (*used)(void), const void *(*get)(int slot, uint32_t *size),
+              int (*put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn))
+{
+    slot_used = used;
+    slot_get = get;
+    slot_put = put;
+}
+static int slot_hand(void) { return slot_used && (btn_held & (1u << H1_BTN_SAVE | 1u << H1_BTN_SEL)) && !lv_play; }
+
+/* a key while SAVE or SEL is held: 1 when it was taken (a white key one of the slots, the rest kept quiet) */
+static APART int slot_key(int key, int down)
+{
+    int k, save = (btn_held >> H1_BTN_SAVE) & 1u;
+    if (!slot_hand())
+        return 0;
+    for (k = 0; k < H1_NSLOT && WHITE_KEY[k] != key; k++)
+        ;
+    if (!down || k == H1_NSLOT)
+        return 1;
+    btn_fired[save ? H1_BTN_SAVE : H1_BTN_SEL] = 3;
+    if (save) {
+        uint32_t n, sn;
+        const void *lp, *sp;
+        if (seq.mode == SEQ_STEP ? seq.playing : seq.loop_state >= LOOP_REC) {
+            toast("STOP TO SAVE", 0, 0, 0, -1);
+            return 1;
+        }
+        lp = h1_loop(&n);
+        sp = h1_song(&sn);
+        toast(slot_put(k, lp, n, sp, sn) ? "SAVE FAILED " : "SAVED ", k + 1, 1, 0, -1);
+    } else {
+        uint32_t n;
+        const void *p = slot_get(k, &n);
+        if (!p) {
+            toast("SLOT ", k + 1, 1, " EMPTY", -1);
+            return 1;
+        }
+        eng_load_p = p;
+        eng_load_n = n;
+        eng_post(EV_LOAD, 0);
+        toast("LOADED ", k + 1, 1, 0, -1);
+        mark_dirty();
+    }
+    return 1;
+}
+
 /* a key while PLAY is held: 1 when the layer view took it */
 static APART int layview_key(int key, int down)
 {
@@ -553,7 +605,7 @@ SMALL void h1_key_vel(int key, int down, int vel)
 {
     if (key < 0 || key >= H1_NKEYS)
         return;
-    if ((down || !key_down[key]) && layview_key(key, down))
+    if ((down || !key_down[key]) && (layview_key(key, down) || slot_key(key, down)))
         return;
     if (down) {
         int note = key_pitch(key);
@@ -729,10 +781,13 @@ SMALL void h1_button(int btn, int down)
             page = PG_HOME;
         }
         if (btn == H1_BTN_SAVE) {
-            dirty = save_asked = 1;
-            dirty_ms = now - 5000u;
-            toast("SAVED", 0, 0, 0, -1);
+            slot_seen = now;
+            toast("SAVE + KEY: STORE", 0, 0, 0, -1);
         }
+        if (btn == H1_BTN_SEL)
+            open_page(PG_KEYS);
+        if (btn == H1_BTN_ENV)
+            open_page(PG_ENV);
         if (btn == H1_BTN_EDIT) {
             if (seq.mode == SEQ_STEP && seq.write && page == PG_HOME)
                 eng_post(EV_STEP_REST, 0);       /* writing steps: a rest */
@@ -779,8 +834,6 @@ SMALL void h1_button(int btn, int down)
     }
     switch (btn) {
     case H1_BTN_FX: open_page(PG_FX); break;
-    case H1_BTN_SEL: open_page(PG_KEYS); break;
-    case H1_BTN_ENV: open_page(PG_ENV); break;
     case H1_BTN_ARP: open_page(PG_ARP); break;
     case H1_BTN_PLAY:
         lv_used = 0;
@@ -800,7 +853,7 @@ SMALL void h1_button(int btn, int down)
     }
 }
 
-/* how long SAVE is held for each reset, in milliseconds */
+/* how long ENV is held for each reset, in milliseconds */
 #define HOLD_RESET_ALGO 900u
 #define HOLD_RESET_INST 2200u
 #define HOLD_RESET_ALL 4000u
@@ -873,7 +926,7 @@ static APART void holds(void)
         ring_show(RING_INST);
     }
     /* hold REC: clear. With LAYERS on, the newest layer of the instrument in hand (once it has none, what is
-     * left of it), and held on to three seconds, the lot (as SAVE resets a step further the longer it is held). */
+     * left of it), and held on to three seconds, the lot (as ENV resets a step further the longer it is held). */
     if ((btn_held & (1u << H1_BTN_REC)) && !btn_fired[H1_BTN_REC] && now - btn_ms[H1_BTN_REC] > 700u) {
         int lay = st.seq[6] ? eng_last_layer(st.inst) : 0;
         btn_fired[H1_BTN_REC] = 1;
@@ -919,20 +972,20 @@ static APART void holds(void)
         toast(O_CLICK[st.seq[5]], 0, 0, 0, -1);
         mark_dirty();
     }
-    /* hold SAVE: back to how it came, a step further the longer it stays down. First the algorithm in
+    /* hold ENV: back to how it came, a step further the longer it stays down. First the algorithm in
      * hand (its four knobs), then the instrument (every algorithm's knobs and its pages), then the lot. */
-    if ((btn_held & (1u << H1_BTN_SAVE)) && !btn_fired[H1_BTN_SAVE] && now - btn_ms[H1_BTN_SAVE] > HOLD_RESET_ALGO) {
+    if ((btn_held & (1u << H1_BTN_ENV)) && !btn_fired[H1_BTN_ENV] && now - btn_ms[H1_BTN_ENV] > HOLD_RESET_ALGO) {
         int i;
-        btn_fired[H1_BTN_SAVE] = 1;
+        btn_fired[H1_BTN_ENV] = 1;
         knobs_default(st.inst, st.ip[st.inst].algo);
         for (i = 0; i < 4; i++)
             knob_touch[i] = 0.0f;                /* (the strip shows where they went) */
         toast(insts[st.inst]->algo[st.ip[st.inst].algo], 0, 0, " RESET", -1);
         mark_dirty();
     }
-    if ((btn_held & (1u << H1_BTN_SAVE)) && btn_fired[H1_BTN_SAVE] == 1 && now - btn_ms[H1_BTN_SAVE] > HOLD_RESET_INST) {
+    if ((btn_held & (1u << H1_BTN_ENV)) && btn_fired[H1_BTN_ENV] == 1 && now - btn_ms[H1_BTN_ENV] > HOLD_RESET_INST) {
         int alg = st.ip[st.inst].algo, i;
-        btn_fired[H1_BTN_SAVE] = 2;
+        btn_fired[H1_BTN_ENV] = 2;
         st.ip[st.inst] = insts[st.inst]->def;
         knobs_default(st.inst, -1);
         vis.algo_prev = alg;
@@ -943,9 +996,9 @@ static APART void holds(void)
         toast(insts[st.inst]->name, 0, 0, " RESET", -1);
         mark_dirty();
     }
-    if ((btn_held & (1u << H1_BTN_SAVE)) && btn_fired[H1_BTN_SAVE] == 2 && now - btn_ms[H1_BTN_SAVE] > HOLD_RESET_ALL) {
+    if ((btn_held & (1u << H1_BTN_ENV)) && btn_fired[H1_BTN_ENV] == 2 && now - btn_ms[H1_BTN_ENV] > HOLD_RESET_ALL) {
         int i;                                   /* still held: everything, as it was the first time it was switched on */
-        btn_fired[H1_BTN_SAVE] = 3;
+        btn_fired[H1_BTN_ENV] = 3;
         for (i = 0; i < NINST; i++) {
             st.ip[i] = insts[i]->def;
             knobs_default(i, -1);
@@ -1806,6 +1859,14 @@ uint32_t h1_key_leds(void)
      * sounds, as they do while playing alone (#49). SETUP's LEDS SEQ: the sequencer has them while it runs. */
     if (layview_on())
         return layview_leds();
+    if (slot_used && (slot_hand() || now - slot_seen < 1500u)) {
+        uint32_t u = slot_used();
+        int i;
+        for (m = 0, i = 0; i < H1_NSLOT; i++)
+            if (u >> i & 1u)
+                m |= 1u << WHITE_KEY[i];
+        return m;
+    }
     if ((page == PG_SEQ || seq.write || opt[OPT_LEDS] == 1) && eng_seq_leds(&m, page == PG_SEQ, fractf(tsec * 2.2f) < 0.6f))
         return m;
     if (opt[OPT_LEDS] == 2) {                    /* LEDS SCALE (0.4.0): the keys in the scale lit, a played one dark */
@@ -1860,5 +1921,4 @@ uint32_t h1_button_leds(void)
 
 /* ---- saved state ------------------------------------------------------------------------ */
 int h1_state_dirty(void) { return dirty && now - dirty_ms > 1500u; }
-int h1_state_asked(void) { return save_asked; }
-void h1_state_saved(void) { dirty = save_asked = 0; }
+void h1_state_saved(void) { dirty = 0; }
