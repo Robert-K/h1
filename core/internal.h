@@ -230,6 +230,7 @@ typedef struct Vis {
     VVoice v[NVOICE];
     f32 level;                   /* output level, 0..1 */
     f32 lfo;
+    f32 lfo_ph, lfo_raw;         /* the LFO in hand: 0..1 through its cycle, and its shape there, -1..1 before DEPTH */
     f32 beat;                    /* 0..1 within the beat */
     uint32_t notes;              /* note-ons so far, all voices */
     f32 last_pitch;              /* of the newest note */

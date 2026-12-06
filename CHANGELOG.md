@@ -27,6 +27,9 @@ starts on TOUCH.
   loop: shorter, it repeats over it (2 bars four times over 8); longer, the loop repeats under it (8 bars over
   a 4-bar loop).
 
+**The LFO page** draws its LFO right of the title: a cycle of SHAPE, as tall as DEPTH, and a dot riding it where
+the LFO is now, at its RATE.
+
 **Velocity from the keys** (#82, #47)
 - KEY VEL on the PLAY page has a new first setting, **TOUCH**, and starts on it: the FM-1's own keys play as hard
   as they are pressed, read from the keys with no change to the hardware (fm1-base's lib/touch). The top row's

@@ -1368,6 +1368,61 @@ static void draw_seq_mark(void)
     }
 }
 
+/* The LFO page's mark, right of its title: a cycle of the shape, as tall as DEPTH lets it be (a faint full one
+ * behind), and a dot riding it where the LFO is now. STEP and DRIFT are random, and move on once a cycle: theirs
+ * is four cycles of what the LFO did, written in as the dot sweeps on. */
+#define LFO_PTS 33
+static void draw_lfo_mark(f32 x, f32 y, f32 a)
+{
+    static f32 seen[LFO_PTS];
+    static int seen_shape = -1, seen_at = -1, cyc;
+    static f32 ph_was;
+    const uint8_t *l = st.ip[st.inst].lfo;
+    f32 xy[2 * (LFO_PTS + 1)], w = 34.0f, hh = 9.0f, d = (f32)l[2] * 0.01f, s = 0.25f + 0.75f * d;
+    f32 ph = fractf(vis.lfo_ph), cur = clampf(vis.lfo_raw, -1.0f, 1.0f);
+    int i, n, pass, at;
+    if (ph < ph_was - 0.5f)
+        cyc = (cyc + 1) & 3;
+    ph_was = ph;
+    if (l[0] >= 4)
+        ph = ((f32)cyc + ph) * 0.25f;
+    at = imin(LFO_PTS - 1, (int)(ph * (f32)(LFO_PTS - 1)));
+    if (l[0] >= 4) {
+        if (seen_shape != l[0] || seen_at < 0) {
+            for (i = 0; i < LFO_PTS; i++)
+                seen[i] = cur;
+            seen_at = at;
+        }
+        for (i = seen_at; i != at; i = (i + 1) % LFO_PTS)   /* (the points passed since the last frame) */
+            seen[(i + 1) % LFO_PTS] = cur;
+        seen[at] = cur;
+        seen_at = at;
+    }
+    seen_shape = l[0];
+    for (pass = 0; pass < 2; pass++) {
+        f32 amp = pass ? hh * s : hh;
+        for (i = n = 0; i < LFO_PTS; i++) {
+            f32 p = (f32)i / (f32)(LFO_PTS - 1), v;
+            switch (l[0]) {
+            case 1: v = 4.0f * absf(p - 0.5f) - 1.0f; break;
+            case 2: v = 1.0f - 2.0f * p; break;
+            case 3: v = p < 0.5f ? 1.0f : -1.0f; break;
+            case 4:
+            case 5: v = seen[i]; break;
+            default: v = sin_turns(p); break;
+            }
+            xy[2 * n] = x + p * w;
+            xy[2 * n++ + 1] = y - v * amp;
+            if (i == at && l[0] >= 4) {          /* (the dot's own place, so it sits on the line) */
+                xy[2 * n] = x + ph * w;
+                xy[2 * n++ + 1] = y - cur * amp;
+            }
+        }
+        g_poly(xy, n, 0, pass ? 1.6f : 1.0f, a * (pass ? 1.0f : 0.18f));
+    }
+    g_disc(x + ph * w, y - cur * hh * s, 2.6f, a);
+}
+
 static void draw_page(void)
 {
     const PageDef *pd = &pages[page];
@@ -1375,6 +1430,8 @@ static void draw_page(void)
     int i, j;
     f32 intro = ease_out(page_t / 0.22f);
     g_text(12.0f, 14.0f, pd->title, 22.0f, 3.0f, 1.0f, 0);
+    if (page == PG_LFO)
+        draw_lfo_mark(24.0f + g_text_w(pd->title, 22.0f), 25.0f, intro);
     if (page == PG_GLO) {                        /* what holding this page's button does */
         put_s(put_s(buf, "HOLD GLO: "), O_CLICK[st.seq[5] < 3 ? st.seq[5] : 0]);
         g_text(13.0f, 43.0f, buf, 8.0f, 1.0f, 0.5f * intro, 0);

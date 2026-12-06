@@ -87,7 +87,7 @@ static f32 last_pitch = 60.0f;
 static volatile uint32_t note_count, hand_count;
 static volatile f32 hand_pitch;
 static volatile f32 level_out;
-static volatile f32 lfo_out;
+static volatile f32 lfo_out, lfo_raw;
 static volatile f32 beat_out;
 
 static f32 scope[SCOPE_N];
@@ -2109,8 +2109,10 @@ static void mod_run(Mod *m, const uint8_t *lfo_p, const uint8_t *env_p, Lfo *lf,
     if (live)                                    /* MIDI's mod wheel: more of the LFO (on PITCH, a vibrato) */
         depth = minf(1.0f, depth + eng_wheel * 0.35f);
     target = lfo_p[3];
-    if (live)
+    if (live) {
         lfo_out = lfo * depth;
+        lfo_raw = lfo;
+    }
     m->vol = 1.0f;
     m->panmod = 0.0f;
     m->kmod_k = -1;
@@ -2969,6 +2971,8 @@ void eng_snapshot(Vis *vis)
         vis->k[i] = blk.k[i];
     vis->level = level_out;
     vis->lfo = lfo_out;
+    vis->lfo_ph = lfo_live.ph;
+    vis->lfo_raw = lfo_raw;
     vis->beat = beat_out;
     vis->notes = note_count;
     vis->last_pitch = last_pitch;
