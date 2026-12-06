@@ -14,6 +14,7 @@
  *              is everything's. Either one shows as a ring in the middle of the screen, GLOBAL or
  *              INSTRUMENT. After MASTER has been the instrument's, everything's volume stays where it
  *              was until the knob is turned back through it.
+ *              With the first key: tap tempo, the tempo the toast while EDIT is held, on the beat.
  *   SAVE SEL   with a white key: store the loop and its song in that slot (stopped), or load it;
  *              held, the used slots lit (everything else saves by itself)
  *   ENV held   resets the four knobs of the algorithm in hand; held on, this instrument (every
@@ -505,6 +506,38 @@ static APART int slot_key(int key, int down)
     return 1;
 }
 
+/* ---- tap tempo: EDIT held, the first key. TEMPO from the second tap: the last four gaps' mean, a gap over two
+ * seconds starting again. Timed on the port's clock (the frames' are 17 ms apart), else the frames'. ---- */
+static int tempo_on;                             /* EDIT held: the tempo is the toast, flashing on the beat */
+static uint32_t tap_clk, tap_ms;
+static f32 tap_gap[4];
+static int tap_n = -1;                           /* the gaps counted; -1: no tap yet this hold of EDIT */
+static int tempo_hand(void) { return (btn_held >> H1_BTN_EDIT & 1u) && !lv_play; }
+static APART void tap_tempo(void)
+{
+    f32 d = eng_clock_since(&tap_clk), sum = 0.0f;
+    int i;
+    if (d < 0.0f)
+        d = (f32)(now - tap_ms) * 0.001f;
+    tap_ms = now;
+    btn_fired[H1_BTN_EDIT] = 1;
+    if (opt[OPT_CLOCK] == CLOCK_IN)              /* (the outside clock has the tempo) */
+        return;
+    eng_post(EV_TAP, 0);
+    if (tap_n < 0 || d > 2.0f || d <= 0.0f) {
+        tap_n = 0;
+        return;
+    }
+    for (i = 3; i > 0; i--)
+        tap_gap[i] = tap_gap[i - 1];
+    tap_gap[0] = d;
+    tap_n = imin(tap_n + 1, 4);
+    for (i = 0; i < tap_n; i++)
+        sum += tap_gap[i];
+    st.glo[0] = (uint8_t)iclamp((int)(60.0f * (f32)tap_n / sum + 0.5f), 40, 240);
+    mark_dirty();
+}
+
 /* a key while PLAY is held: 1 when the layer view took it */
 static APART int layview_key(int key, int down)
 {
@@ -617,6 +650,11 @@ SMALL void h1_key_vel(int key, int down, int vel)
         return;
     if ((down || !key_down[key]) && (layview_key(key, down) || slot_key(key, down)))
         return;
+    if (key == 0 && !key_down[0] && tempo_hand()) {
+        if (down)
+            tap_tempo();
+        return;
+    }
     if (down) {
         int note = key_pitch(key);
         if (key_down[key])
@@ -812,8 +850,10 @@ SMALL void h1_button(int btn, int down)
         }
         return;
     }
-    if (btn == H1_BTN_EDIT)
+    if (btn == H1_BTN_EDIT) {
         edit_at = master_raw;
+        tap_n = -1;
+    }
     btn_held |= 1u << btn;
     btn_ms[btn] = now;
     btn_fired[btn] = 0;
@@ -1328,6 +1368,13 @@ static void draw_toast(void)
     if (a <= 0.01f || !toast_s[0])
         return;
     w = g_text_w(toast_s, 15.0f);
+    if (tempo_on && vis.beat < 0.075f * (f32)st.glo[0] / 60.0f) {   /* the beat: as a name comes up, 75 ms */
+        g_mode(G_PAINT);
+        g_rect(120.0f - w * 0.5f - 10.0f, y - 8.0f, w + 20.0f, 31.0f, 1.0f);
+        g_text(120.0f, y, toast_s, 15.0f, 2.0f, 0.0f, 1);
+        g_mode(G_MAX);
+        return;
+    }
     g_mode(G_PAINT);
     g_rect(120.0f - w * 0.5f - 10.0f, y - 8.0f, w + 20.0f, toast_pips >= 0 ? 42.0f : 31.0f, 0.0f);
     g_mode(G_MAX);
@@ -1677,6 +1724,15 @@ void ui_frame(uint32_t now_ms)
     name_t += dt;
     page_t += dt;
     toast_t += dt;
+    tempo_on = tempo_hand() && btn_fired[H1_BTN_EDIT];
+    if (tempo_on) {                              /* EDIT held: the tempo stays the toast */
+        if (opt[OPT_CLOCK] == CLOCK_IN)
+            put_s(toast_s, "CLOCK IN");
+        else
+            put_s(put_i(toast_s, st.glo[0]), " BPM");
+        toast_t = 0.0f;
+        toast_pips = -1;
+    }
     vol_t += dt;
     ring_t += dt;
     ring_up += dt;
@@ -1871,6 +1927,8 @@ uint32_t h1_key_leds(void)
         return layview_leds();
     if (slot_view())
         return slot_keys(slot_used());
+    if (tempo_hand())                            /* the tap key, on the beat */
+        return (eng_sounding_lo() & ~1u) | (vis.beat < 0.25f ? 1u : 0u);
     if ((page == PG_SEQ || seq.write || opt[OPT_LEDS] == 1) && eng_seq_leds(&m, page == PG_SEQ, fractf(tsec * 2.2f) < 0.6f))
         return m;
     if (opt[OPT_LEDS] == 2) {                    /* LEDS SCALE (0.4.0): the keys in the scale lit, a played one dark */

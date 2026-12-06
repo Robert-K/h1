@@ -114,6 +114,10 @@ ASAN_OPTIONS=detect_leaks=0 build/h1lastlayer
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/slots.c -o build/h1slots -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1slots
+# tap tempo: EDIT held and the first key, the toast on the beat, nothing with CLOCK IN
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/tempo.c -o build/h1tempo -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1tempo
 # g_line against a distance worked out in floats at every pixel: never more than one ink level off
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/gfx.c tests/lines.c -o build/h1lines -lm

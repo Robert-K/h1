@@ -45,6 +45,11 @@ seconds it still asks `TAP REC: CLEAR ALL`. Without LAYERS, the lot, as before.
 **The LFO page** draws its LFO right of the title: a cycle of SHAPE, as tall as DEPTH, and a dot riding it where
 the LFO is now, at its RATE.
 
+**Tap tempo**: hold EDIT and tap the first key. While EDIT is held the tempo shows under the volume ring
+(`120 BPM`), flashing on the beat as an instrument's name does when it comes up, and the first key pulses with
+it. TEMPO follows from the second tap: the last four taps' average, a pause of two seconds starting a new count.
+The beat now runs from the loop's start, so the pulse (and ARP's light) falls on the loop's beats.
+
 **Loop slots**: eight places for a loop and its song (the steps, the layers, SONG's parts, the sequencer's
 settings), on the first eight white keys. SAVE + a key stores, stopped only (`SAVED 3`, `STOP TO SAVE`); SEL + a key
 loads, playing on if the loop played (`LOADED 3`, `SLOT 3 EMPTY`). Holding SAVE or SEL shows the slots on their keys: used ones lit, empty ones glowing, the rest dark.

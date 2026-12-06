@@ -1773,6 +1773,18 @@ void eng_clock_source(uint32_t (*now)(void), uint32_t hz)
 }
 void eng_clock_out(void (*fn)(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame)) { clk_out = fn; }
 void eng_clock_pos(uint32_t sixteenths) { ci_cont = sixteenths * 6u; }
+/* seconds on the port's clock since *mark, and *mark now: -1 without one */
+f32 eng_clock_since(uint32_t *mark)
+{
+    uint32_t t;
+    f32 d;
+    if (!clk_now)
+        return -1.0f;
+    t = clk_now();
+    d = (f32)(t - *mark) / clk_hz;
+    *mark = t;
+    return d;
+}
 
 void eng_clock_in(uint8_t status, uint32_t t)
 {
@@ -1882,6 +1894,10 @@ static void handle(uint32_t e)
     case EV_CUE: cue_start(a); break;
     case EV_SUSTAIN: sustain(a & 1); break;
     case EV_CLEAR_LAY: clear_layer(a); break;
+    case EV_TAP:                                 /* stopped, the beat starts at the tap */
+        if (!seq_running())
+            lfo_clock = 0.0f;
+        break;
     case EV_LOAD: {
         int run = seq_running();
         step_stop();
@@ -2608,7 +2624,6 @@ static void block(f32 *L, f32 *R)
     ip = &st.ip[cur_i];                          /* (LAYERS: an event may have changed the instrument in hand) */
     live = live_part();
     dticks = clock_follow(dticks, &bpm);
-    beat_out = fractf(beat_out + dticks * (1.0f / 96.0f));
     if (pending_i < 0) {
         if (st.seq[0] == SEQ_STEP) step_tick(dticks);
         else loop_tick(dticks);
@@ -2626,6 +2641,7 @@ static void block(f32 *L, f32 *R)
     }
     lfo_run_was = seq_running();
     lfo_dticks = dticks;
+    beat_out = fractf(lfo_clock * (1.0f / 96.0f));
 
     kg = st.keys[2] ? onepole_k(0.004f * exp2fx((f32)st.keys[2] * 0.08f), SR / (f32)CTRL) : 1.0f;
     lay_hush_set();

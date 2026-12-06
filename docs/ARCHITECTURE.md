@@ -209,6 +209,11 @@ sequencer moves (the tempo's, or MIDI clock's), set to the loop's place as the s
 bars, a whole number of every length's cycles. STEP and DRIFT move on as the phase comes round, as free.
 LFO KEY is `LFO_KEY` (150) and up, RATE 0..100 above it. `lfo_key()` in `voice_on_part` sets the phase to 0
 when a note starts with no other voice held on its instrument (or on its closed layer, whose own LFO it resets).
+The picture's beat (`beat_out`, `Vis.beat`) is `lfo_clock` too, so it falls on the loop's beats. Tap tempo
+(EDIT held, key 0: `tap_tempo` in `ui.c`) times the taps on the port's clock (`eng_clock_since`; the frames are
+17 ms apart) and sets TEMPO from the mean of the last four gaps; `EV_TAP` starts the beat there when nothing
+runs. While EDIT is held the toast is the tempo, drawn as a white band with the number cut out of it for the
+first 75 ms of each beat, as an instrument's name comes up.
 
 Every note carries a velocity: the panel's keys KEY VEL's (127 unless set), or with KEY VEL on TOUCH what
 the port read from the key (`h1_key_vel`: on the device fm1-base's lib/touch, which app.c turns on only

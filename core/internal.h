@@ -309,7 +309,8 @@ enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_PANIC, EV_INST, EV_UNLATCH, EV_REC, EV_PL
        EV_CLEAR_LAY,             /* a = 1..NLAYER: what that layer holds, and the layer */
        EV_NOTE_MOVE,             /* a key held through an octave change: a = from, bits 16..22 to, 24..30 velocity */
        EV_CLOCK,                 /* CLOCK IN's transport: a = 1 start, 2 continue (from ci_cont), 0 stop */
-       EV_LOAD };                /* a slot's loop and song in place of these (eng_load_p): on playing if they played */
+       EV_LOAD,
+       EV_TAP };                 /* a tap of tap tempo (EDIT held, the first key) */                /* a slot's loop and song in place of these (eng_load_p): on playing if they played */
 extern const void *volatile eng_load_p;
 extern volatile uint32_t eng_load_n;
 enum { LOOP_EMPTY, LOOP_IDLE, LOOP_ARMED, LOOP_REC, LOOP_PLAY, LOOP_DUB };
@@ -392,6 +393,7 @@ void eng_clock_in(uint8_t status, uint32_t t);   /* main loop: a clock, start, c
 void eng_clock_source(uint32_t (*now)(void), uint32_t hz);
 void eng_clock_out(void (*fn)(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame));
 void eng_clock_pos(uint32_t sixteenths);
+f32 eng_clock_since(uint32_t *mark);
 int eng_seq_has(int inst);                       /* main loop: something recorded was played on this instrument */
 int eng_last_layer(int inst);
 extern Voice voices[NVOICE];
