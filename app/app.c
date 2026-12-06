@@ -99,6 +99,16 @@ static uint8_t pf_ask;
 /* ---- the panel ------------------------------------------------------------------------------ */
 static uint32_t keys_was, btn_was;
 
+/* The clock MIDI clock follows and is sent on: fm1-base's 24 MHz count. The host simulator's count is the
+ * computer's own time, and its script's is plat_ms, so there the clock is that. */
+#ifdef PLAT_HOST
+static uint32_t now24(void) { return plat_ms() * 24000u; }
+#define MIDI_T24() now24()
+#else
+static uint32_t now24(void) { return plat_ticks24(); }
+#define MIDI_T24() plat_midi_in_t24()
+#endif
+
 /* MIDI in (USB and the TRS jack): read here, in the main loop, because the core's event queue has one
  * writer and the panel is it */
 static void midi_in(void)
@@ -106,7 +116,10 @@ static void midi_in(void)
     uint32_t pkt;
     int port;
     while (plat_midi_in(&pkt, &port)) {
-        if (((pkt >> 8) & 0xF0u) == 0xB0u && ((pkt >> 16) & 0xFFu) == 119u)
+        uint32_t st = (pkt >> 8) & 0xFFu;
+        if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
+            h1_midi_clock((uint8_t)st, MIDI_T24());
+        else if (((pkt >> 8) & 0xF0u) == 0xB0u && ((pkt >> 16) & 0xFFu) == 119u)
             pf_ask = 1;                                     /* (see "how long things take") */
         else
             h1_midi((uint8_t)(pkt >> 8), (uint8_t)(pkt >> 16), (uint8_t)(pkt >> 24));
@@ -147,12 +160,47 @@ static void usb_news(void)
         h1_midi(0xB0, 123, 0);
 }
 
+/* (lib/touch: a sensed key that bounces open is pressed again without a release) */
+static void keys_in(uint32_t keys)
+{
+    uint32_t k, sensed = 0;
+    touch_ev_t e;
+    if (h1_key_touch() != touch_is_on()) {
+        for (k = 0; k < NKEYS; k++)
+            if (keys_was >> k & 1u)
+                h1_key((int)k, 0);
+        keys_was = 0;
+        touch_on(h1_key_touch());
+    }
+    if (!touch_is_on()) {
+        for (k = 0; k < NKEYS; k++)
+            if ((keys ^ keys_was) >> k & 1u)
+                h1_key((int)k, (int)(keys >> k & 1u));
+        keys_was = keys;
+        return;
+    }
+    while (touch_take(&e)) {
+        if (keys_was >> e.key & 1u)
+            h1_key((int)e.key, 0);
+        if (e.type == TOUCH_PRESS)
+            h1_key_vel((int)e.key, 1, e.vel);
+        keys_was = e.type == TOUCH_PRESS ? keys_was | 1u << e.key : keys_was & ~(1u << e.key);
+    }
+    for (k = 0; k < NKEYS; k++) {
+        if (touch_sensed(k)) {
+            sensed |= 1u << k;
+            continue;
+        }
+        if ((keys ^ keys_was) >> k & 1u)
+            h1_key_vel((int)k, (int)(keys >> k & 1u), keys >> k & 1u ? touch_vel_contact(k) : 0);
+    }
+    keys_was = (keys_was & sensed) | (keys & ~sensed);
+}
+
 static void input(void)
 {
     uint32_t keys = plat_keys(), btn = plat_buttons(), k;
-    for (k = 0; k < NKEYS; k++)
-        if ((keys ^ keys_was) >> k & 1u)
-            h1_key((int)k, (int)(keys >> k & 1u));
+    keys_in(keys);
     for (k = 0; k < NB; k++)
         if ((btn ^ btn_was) >> k & 1u)
             h1_button((int)k, (int)(btn >> k & 1u));       /* B_* and H1_BTN_* are the same order */
@@ -161,7 +209,6 @@ static void input(void)
         if (d)
             h1_encoder((int)k, (int)d);
     }
-    keys_was = keys;
     btn_was = btn;
     midi_in();
 }
@@ -232,6 +279,31 @@ static void midi_send(uint8_t status, uint8_t d1, uint8_t d2)
     int off = (status & 0xF0u) == 0x80u || (status == 0xB0u && d1 == 123u);
     if (off ? room > 0u : room > MIDI_SPARE)
         plat_midi_send(pkt, TO_USB);
+}
+
+/* MIDI clock out: the core gives each pulse, start and stop the frame of the render it belongs to, and the
+ * 1 kHz tick sends it when that frame is due. Sent from the render itself, the pulses would go out in bunches
+ * a block (5.8 ms) apart, and a synth that follows each pulse would swing. */
+#define CQ 32u
+static volatile struct { uint32_t due; uint8_t st; } cq[CQ];
+static volatile uint32_t cq_w, cq_r, render_t0;
+static void clock_out(uint8_t status, uint32_t frame)
+{
+    uint32_t w = cq_w;
+    if (w - cq_r >= CQ)
+        return;
+    cq[w % CQ].due = render_t0 + frame * 544u;              /* (24 MHz over 44.1 kHz) */
+    cq[w % CQ].st = status;
+    cq_w = w + 1u;
+}
+void app_tick(void)
+{
+    uint32_t now = now24();
+    while (cq_r != cq_w && (int32_t)(now - cq[cq_r % CQ].due) >= 0) {
+        if (plat_midi_out_room(TO_USB))
+            plat_midi_send(0x0Fu | (uint32_t)cq[cq_r % CQ].st << 8, TO_USB);
+        cq_r++;
+    }
 }
 
 /* ---- the loop, kept through a power-off while it plays (#39) -----------------------------------
@@ -488,13 +560,16 @@ static void ring_dump(void)
 
 void app_init(void)
 {
-    static uint32_t blob[PLAT_STORE_MAX / 4];               /* words: the store fills it, the core reads it */
+    uint32_t blob[PLAT_STORE_MAX / 4];                      /* words: the store fills it, the core reads it (on
+                                                             * the stack: needed only here, once) */
     uint32_t size;
     int n;
     h1_init(44100);
     plat_usb_audio_full(1);
     h1_while_drawing(send_some);
     h1_midi_out(midi_send);
+    h1_clock_source(now24, 24000000u);
+    h1_clock_out(clock_out);
     h1_usb_host_fn(usb_host);
 #if TWO_CORES
     if (plat_cpu2_set(1) == 0)                              /* (app_init is the one moment it can start) */
@@ -537,6 +612,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     static float gain_now;
     float gain = (float)master_q12 * (1.0f / 4096.0f);
     uint32_t i, t0 = plat_ticks24(), us;
+    render_t0 = now24();
 #if PLAT_USB_CH >= 8
     uint32_t run = 0;
     int16_t *u = plat_usb_ch(0, &run);                      /* the stems, at MASTER too (NULL: nobody records) */

@@ -37,6 +37,8 @@ usb_audio_out = false
 # h1_stems): 3-4, 5-6 and 7-8 the instruments of the recorded layers in the layer view's order, then the one in hand;
 # 9-10 the rest. 44.1 kHz only, and the ring takes 20 bytes a frame (10 KB instead of 2)
 usb_audio_channels = 10
+# MIDI in stamped as it lands (PLAY's CLOCK IN): the main loop reads it a frame later, and a clock read then is no clock
+midi_stamp = true
 # a USB serial number from the chip's ID: a computer tells this FM-1 apart by it, not by the port it is in (macOS
 # otherwise keeps what it learnt of another firmware on that port: 0.3.1, for a computer that did not see h1's audio)
 usb_serial = true

@@ -14,6 +14,9 @@ void app_splash(void);                   /* instrument comes up */
 #define APP_CANVAS_PX (240u * 48u)
 #define APP_BLOCK 256u                   /* frames per audio block: 5.8 ms */
 #define APP_USB_HOST_NAME                /* the USB host reads a keyboard's name, to show when it connects */
+#define APP_TOUCH                        /* the keys' velocity, for PLAY's KEY VEL TOUCH (lib/touch) */
+#define APP_TICK                         /* MIDI clock out, sent on time */
+void app_tick(void);
 
 /* the store: the saved state, the platform's panel calibration and the loop recorder's loop. Each object is an
  * A/B pair of 4 KiB sectors, written by the platform's storage (CRC, a torn write leaves the copy before in

@@ -6,7 +6,8 @@
 #include "dsp.h"
 
 void fx_init(f32 sr);
-void fx_block(f32 *l, f32 *r, const InstParams *ip, f32 bpm);
+void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, f32 space, f32 bpm);
+void fx_tone(f32 z[2][2], int t, f32 *l, f32 *r);
 
 f32 sin_tab[SIN_N + 1];
 H1State st;
@@ -62,6 +63,9 @@ typedef struct IRun {
     Mod m;
     Lfo lf;                                      /* its own LFO, while it is not the one in hand */
     f32 ig;                                      /* its own volume (INST_VOL) as a gain, eased: what the mix takes of it */
+    f32 tone[2][2];
+    f32 es, ss;                                  /* its ECHO and SPACE sends, eased */
+    uint16_t fx_hold;                            /* control blocks its sends still set the echo's repeats and the room */
     f32 last_pitch;
     uint32_t at;                                 /* the control block b is for */
     uint32_t adv;                                /* the control block its own clocks last moved in */
@@ -1159,6 +1163,30 @@ static void step_stop(void)
     step_acc = 0.0f;
 }
 
+static void step_start(void)
+{
+    step_release();
+    step_playing = 1;
+    step_at = 0;
+    step_acc = 0.0f;
+    song_cur = 0;
+    click_at = -1;
+    arp_acc = 1e9f;
+    step_fire(0, step_len(0) * 0.85f);
+}
+
+static void loop_start(void)
+{
+    int i;
+    for (i = 0; i < nlev; i++)
+        lev[i].on &= 0x7F;
+    loop_pos = 0.0f;
+    click_at = -1;
+    arp_acc = 1e9f;
+    song_cur = 0;
+    loop_state = LOOP_PLAY;
+}
+
 static void step_tick(f32 dticks)
 {
     int n = step_count();
@@ -1477,6 +1505,124 @@ static APART void clear_layer(int lay)
     }
 }
 
+static int seq_running(void)
+{
+    return st.seq[0] == SEQ_STEP ? step_playing : loop_state >= LOOP_REC;
+}
+
+/* ---- MIDI clock ------------------------------------------------------------------------------
+ * CLOCK IN: the main loop stamps each pulse with the port's clock and keeps a period; the engine works out
+ * where the pulses say the sequencer is at the time a block will be heard, and moves it there. A pulse
+ * reaches the engine only once the main loop has read it, a frame or more after it came, so between pulses
+ * the position runs on at the period for up to CI_AHEAD. CLOCK OUT: a pulse every 4 ticks, start and stop
+ * with the sequencer, each with the frame of the render it belongs to, for the port to send on time. */
+#define CI_AHEAD 0.15f                           /* s */
+#define CI_LOST 0.3f                             /* s without a pulse: the tempo is h1's own again */
+static uint32_t (*clk_now)(void);
+static f32 clk_hz = 1.0f;
+static void (*clk_out)(uint8_t status, uint32_t frame);
+static uint32_t clk_t0, clk_at;                  /* the render's start on the port's clock, and its frames made so far */
+static volatile struct { uint32_t gen, n, last; f32 per; uint8_t any; } ci;   /* (gen odd: the main loop is writing) */
+static uint32_t ci_n, ci_last, ci_base;
+static f32 ci_per, ci_pos;
+static int ci_on, co_run;
+static uint32_t ci_wait;                         /* control blocks a start still waits for the tempo of its pulses */
+static f32 co_acc;
+
+void eng_clock_source(uint32_t (*now)(void), uint32_t hz)
+{
+    clk_now = now;
+    clk_hz = (f32)(hz ? hz : 1u);
+}
+void eng_clock_out(void (*fn)(uint8_t status, uint32_t frame)) { clk_out = fn; }
+
+void eng_clock_in(uint8_t status, uint32_t t)
+{
+    if (opt[OPT_CLOCK] != CLOCK_IN)
+        return;
+    if (status == 0xF8u) {
+        f32 d = (f32)(t - ci.last) / clk_hz, p = ci.per;
+        ci.gen++;
+        ci.per = !ci.any || d >= CI_LOST ? 0.0f : p > 0.0f ? p + (clampf(d, p * 0.5f, p * 2.0f) - p) * 0.1f : d;
+        ci.any = 1;
+        ci.last = t;
+        ci.n++;
+        ci.gen++;
+    } else if (status == 0xFAu || status == 0xFBu) {
+        ci.gen++;
+        ci.n = 0;
+        ci.gen++;
+        eng_post(EV_CLOCK, 1);
+    } else if (status == 0xFCu)
+        eng_post(EV_CLOCK, 0);
+}
+
+static f32 clock_follow(f32 dticks, f32 *bpm)
+{
+    uint32_t t;
+    f32 since, p, d;
+    if (opt[OPT_CLOCK] != CLOCK_IN || !clk_now) {
+        ci_on = 0;
+        return dticks;
+    }
+    if (!(ci.gen & 1u)) {
+        ci_n = ci.n;
+        ci_last = ci.last;
+        ci_per = ci.per;
+    }
+    t = clk_t0 + (uint32_t)((f32)(clk_at + CTRL) * clk_hz * ISR);
+    since = maxf(0.0f, (f32)(int32_t)(t - ci_last) / clk_hz);
+    if (ci_per <= 0.0f && ci_wait) {
+        ci_wait--;
+        return 0.0f;
+    }
+    if (ci_per <= 0.0f || since > CI_LOST) {
+        ci_on = 0;
+        return dticks;
+    }
+    ci_wait = 0;
+    *bpm = clampf(60.0f / (24.0f * ci_per), 20.0f, 300.0f);
+    if (!ci_n)                                   /* started, and the first pulse not here yet */
+        return 0.0f;
+    p = 4.0f * ((f32)(int32_t)(ci_n - ci_base) - 1.0f + minf(since, CI_AHEAD) / ci_per);
+    d = p - ci_pos;
+    if (!ci_on || d > 96.0f || d < -96.0f) {     /* (just found, or a beat out: taken where it is) */
+        ci_on = 1;
+        ci_base = ci_n - 1u;
+        ci_pos = 4.0f * minf(since, CI_AHEAD) / ci_per;
+        return 0.0f;
+    }
+    d = maxf(d, 0.0f);
+    ci_pos += d;
+    while (ci_pos >= 4.0f) {
+        ci_pos -= 4.0f;
+        ci_base++;
+    }
+    return d;
+}
+
+static void clock_send(f32 dticks)
+{
+    uint32_t fr = clk_at + CTRL;
+    int run = seq_running();
+    if (opt[OPT_CLOCK] != CLOCK_OUT || !clk_out) {
+        co_run = 0;
+        return;
+    }
+    if (run && !co_run) {
+        clk_out(0xFAu, fr);
+        clk_out(0xF8u, fr);
+        co_acc = 0.0f;
+    } else if (!run && co_run)
+        clk_out(0xFCu, fr);
+    co_run = run;
+    co_acc += dticks;
+    while (co_acc >= 4.0f) {
+        co_acc -= 4.0f;
+        clk_out(0xF8u, fr);
+    }
+}
+
 static void handle(uint32_t e)
 {
     int type = (int)(e >> 8 & 255u), a = (int)(e & 255u), vel = (int)(e >> 16 & 127u), midi = (int)(e >> 23 & 1u);
@@ -1564,33 +1710,33 @@ static void handle(uint32_t e)
         if (st.seq[0] == SEQ_STEP) {
             if (step_playing)
                 step_stop();
-            else {
-                step_playing = 1;
-                step_at = 0;
-                step_acc = 0.0f;
-                song_cur = 0;
-                click_at = -1;
-                arp_acc = 1e9f;
-                step_fire(0, step_len(0) * 0.85f);
-            }
+            else
+                step_start();
             break;
         }
         switch (loop_state) {
         case LOOP_EMPTY: break;
-        case LOOP_IDLE: {
-            int i;
-            for (i = 0; i < nlev; i++)
-                lev[i].on &= 0x7F;
-            loop_pos = 0.0f;
-            click_at = -1;
-            arp_acc = 1e9f;
-            song_cur = 0;
-            loop_state = LOOP_PLAY;
-            break;
-        }
+        case LOOP_IDLE: loop_start(); break;
         case LOOP_ARMED: loop_state = nlev ? LOOP_IDLE : LOOP_EMPTY; break;
         default: loop_stop(); break;
         }
+        break;
+    case EV_CLOCK:
+        if (a) {
+            ci_base = 0;
+            ci_pos = 0.0f;
+            ci_on = 1;
+            ci_wait = (uint32_t)(CI_LOST * SR) / CTRL;
+            if (st.seq[0] == SEQ_STEP)
+                step_start();
+            else if (loop_state == LOOP_IDLE || loop_state == LOOP_PLAY) {
+                loop_release();
+                loop_start();
+            }
+        } else if (st.seq[0] == SEQ_STEP)
+            step_stop();
+        else if (loop_state >= LOOP_REC)
+            loop_stop();
         break;
     case EV_CLEAR:
         if (a > 0 && a <= NINST) {               /* only what was played on one instrument */
@@ -1931,8 +2077,8 @@ static int voice_key(const Voice *v)
 }
 
 /* ---- stems (USB audio's channels 3..10) --------------------------------------------------------
- * Four stereo stems beside the master, each an instrument after its post and its own volume, before what runs
- * over the whole mix (the rumble filter, TONE, ECHO, SPACE, the metronome, the cue): 3-4, 5-6 and 7-8 are the
+ * Four stereo stems beside the master, each an instrument after its post, its own volume and its TONE, before
+ * what runs over the whole mix (the rumble filter, ECHO, SPACE, the metronome, the cue): 3-4, 5-6 and 7-8 are the
  * instruments of the recorded layers in the layer view's order, then the instrument in hand, one pair each; 9-10
  * everything else. Two layers on one instrument share its pair (an instrument's post runs over all its voices at
  * once). A layer no note is on any more (the loop cleared, the layers kept) takes none; a muted one keeps its
@@ -2035,6 +2181,8 @@ static void part_mix(uint32_t mask, int inst, int part, const Mod *m, f32 lg, f3
     }
 }
 
+static f32 fx_es[CTRL], fx_ss[CTRL];
+
 /* An instrument's post over its pair, and the pair into the mix (and its stem). */
 static void inst_out(int inst, const Blk *b, f32 fade, f32 *bl, f32 *br, f32 *L, f32 *R)
 {
@@ -2060,9 +2208,24 @@ static void inst_out(int inst, const Blk *b, f32 fade, f32 *bl, f32 *br, f32 *L,
             g += dg;
         }
     }
+    fx_tone(r->tone, st.ip[inst].fx[3], bl, br);
     for (n = 0; n < CTRL; n++) {
         L[n] += bl[n];
         R[n] += br[n];
+    }
+    {
+        f32 x = (f32)st.ip[inst].fx[2] * 0.01f, e0 = r->es, s0 = r->ss, de, ds;
+        r->es += (st.ip[inst].fx[0] * (0.85f / 100.0f) - e0) * 0.276f;
+        r->ss += (x * (0.25f + 0.55f * x) - s0) * 0.276f;
+        de = (r->es - e0) * (1.0f / (f32)CTRL);
+        ds = (r->ss - s0) * (1.0f / (f32)CTRL);
+        for (n = 0; n < CTRL; n++) {
+            f32 m = bl[n] + br[n];
+            e0 += de;
+            s0 += ds;
+            fx_es[n] += m * e0;
+            fx_ss[n] += m * s0;
+        }
     }
     if (stem_on) {                               /* and into its stem (USB audio) */
         f32 *sl = stem_b[stem_w][stem_of[inst]][0], *sr = stem_b[stem_w][stem_of[inst]][1];
@@ -2084,6 +2247,8 @@ static struct {
     f32 lg, fade;
 } fly;
 static f32 fly_l[2][CTRL], fly_r[2][CTRL];       /* each instrument's pair, before its post */
+
+#define FX_HOLD 2756                             /* control blocks (2 s): an echo between a drum layer's hits keeps its repeats */
 
 static void fly_end(f32 *L, f32 *R)
 {
@@ -2128,7 +2293,6 @@ static void block(f32 *L, f32 *R)
             }
     bpm = (f32)iclamp(st.glo[0], 40, 240);
     dticks = bpm * (96.0f / 60.0f) * dt;
-    beat_out = fractf(beat_out + dticks * (1.0f / 96.0f));
 
     blk_time = run_time;
     run_time += dt;
@@ -2143,12 +2307,15 @@ static void block(f32 *L, f32 *R)
     }
     ip = &st.ip[cur_i];                          /* (LAYERS: an event may have changed the instrument in hand) */
     live = live_part();
+    dticks = clock_follow(dticks, &bpm);
+    beat_out = fractf(beat_out + dticks * (1.0f / 96.0f));
     if (pending_i < 0) {
         if (st.seq[0] == SEQ_STEP) step_tick(dticks);
         else loop_tick(dticks);
         free_tick(dticks);
         arp_tick(ip, dticks);
     }
+    clock_send(dticks);
 
     kg = st.keys[2] ? onepole_k(0.004f * exp2fx((f32)st.keys[2] * 0.08f), SR / (f32)CTRL) : 1.0f;
     lay_hush_set();
@@ -2178,7 +2345,7 @@ static void block(f32 *L, f32 *R)
     }
 
     for (n = 0; n < CTRL; n++)
-        L[n] = R[n] = 0.0f;
+        L[n] = R[n] = fx_es[n] = fx_ss[n] = 0.0f;
     for (i = 0; i < NVOICE; i++)
         if (voices[i].stage)
             imask |= 1u << PART_INST(voices[i].part);
@@ -2331,7 +2498,26 @@ static void block(f32 *L, f32 *R)
         level_out = lv;
     }
 
-    fx_block(L, R, &st.ip[cur_i], bpm);
+    {
+        uint32_t heard = imask;
+        f32 e = 0.0f, sp = 0.0f;
+        if (seq_running())
+            for (i = 0; i < NLAYER; i++)
+                if (st.layer[i].part && (lay_used >> i & 1u) && !lay_hush(i + 1))
+                    heard |= 1u << PART_INST(st.layer[i].part);
+        for (i = 0; i < NINST; i++) {
+            IRun *r = &ir[i];
+            if (heard >> i & 1u)
+                r->fx_hold = FX_HOLD;
+            else if (r->fx_hold)
+                r->fx_hold--;
+            if (r->fx_hold || i == cur_i) {
+                e = maxf(e, (f32)st.ip[i].fx[0] * 0.01f);
+                sp = maxf(sp, (f32)st.ip[i].fx[2] * 0.01f);
+            }
+        }
+        fx_block(L, R, fx_es, fx_ss, fx_time(), e, sp, bpm);
+    }
 
     if (cue_p)
         cue_block(L, R);
@@ -2463,10 +2649,12 @@ void eng_render(int32_t *lr, uint32_t n)
     static uint32_t have, pos;                   /* frames of a block not yet handed out */
     uint32_t at = 0, run;
     stem_on = stem_get && stem_get(0, &run) != 0;   /* a computer records */
+    clk_t0 = clk_now ? clk_now() : 0u;
     while (n) {
         uint32_t take, i;
         if (!have) {
             f32 pk = 0.0f;
+            clk_at = at;
             lim_block(L, R);
             have = CTRL;
             pos = 0;

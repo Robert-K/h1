@@ -75,6 +75,15 @@ static void midi_out_check(uint8_t status, uint8_t d1, uint8_t d2)
 static uint32_t now_ms;
 static uint32_t keys_down, btns_down;
 
+/* MIDI clock: the port's clock, which may jump about, and clock out (h1_clock_out): F8, FA and FC only */
+static volatile uint32_t clk_t;
+static uint32_t clk_now(void) { return clk_t += 1000u; }
+static void clock_out_check(uint8_t status, uint32_t frame)
+{
+    if ((status != 0xF8 && status != 0xFA && status != 0xFC) || frame > 4096u)
+        die("a clock out that is not one", status, (int)frame, 0, 0);
+}
+
 /* the stems (h1_stems): a ring of 10-channel frames as fm1-base's USB audio input keeps it, wrapping at an odd
  * place; now and then nobody records */
 #define SRING 301u
@@ -179,7 +188,10 @@ static void poke(int with_sound)
     if (r < 30) {                                            /* a key */
         k = below(H1_NKEYS);
         keys_down ^= 1u << k;
-        h1_key(k, (int)(keys_down >> k & 1u));
+        if (below(2))
+            h1_key(k, (int)(keys_down >> k & 1u));
+        else                                                 /* a sensed key, at any velocity a port may read */
+            h1_key_vel(k, (int)(keys_down >> k & 1u), below(300) - 50);
     } else if (r < 50) {                                     /* a button down or up */
         k = below(H1_NBTN);
         btns_down ^= 1u << k;
@@ -189,6 +201,15 @@ static void poke(int with_sound)
         h1_encoder(below(H1_NENC), D[below(12)]);
     } else if (r < 80) {                                     /* MIDI, any bytes */
         h1_midi((uint8_t)(0x80 + below(128)), (uint8_t)below(256), (uint8_t)below(256));
+        if (below(2)) {                                      /* a clock: pulses, start and stop, stamped anyhow */
+            static const uint8_t RT[] = {0xF8, 0xF8, 0xF8, 0xFA, 0xFB, 0xFC, 0xF0, 0x00};
+            int n = 1 + below(40);
+            while (n--) {
+                h1_midi_clock(RT[below(8)], below(4) ? clk_t + (uint32_t)below(2000000) : rnd());
+                if (below(3) == 0)
+                    clk_t = below(8) ? clk_t + (uint32_t)below(1000000) : rnd();
+            }
+        }
     } else if (r < 85) {                                     /* a MIDI keyboard: notes at any velocity, CC 123 */
         int nt = 36 + below(60);
         if (below(10) == 0)
@@ -289,6 +310,8 @@ static void fresh(uint32_t t0)
     h1_stems(rnd() & 1u ? stem_frame : 0, 10);
     h1_while_drawing(pipe_poll);
     h1_midi_out(midi_out_check);
+    h1_clock_source(rnd() & 1u ? clk_now : 0, rnd() & 1u ? 44100u : 24000000u);
+    h1_clock_out(rnd() & 1u ? clock_out_check : 0);
     have_want = 0;
     piped = (int)(rnd() & 1u);                   /* half the time as the device sends, half all at once */
     now_ms = t0;

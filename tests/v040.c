@@ -3,7 +3,7 @@
  *   take length  with LAYERS on and a loop there, BARS is the next take's length (#69): longer, and the loop
  *                is repeated out to it; shorter, and the take closes itself once that long and is repeated
  *                out over the loop
- *   PLAY page    FX ALL, MAX VOL, KEY VEL, TRANSP, saved in the state's spare bytes; LEDS SCALE */
+ *   PLAY page    CLOCK, MAX VOL, KEY VEL, TRANSP, saved in the state's spare bytes; LEDS SCALE; FX's TIME for all */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -108,7 +108,7 @@ int main(void)
     go(300);
     CHECK(ons(3, 0, 0) == 8, "a note after it is not recorded");
 
-    /* ---- the PLAY page: FX ALL, MAX VOL, KEY VEL, TRANSP; LEDS SCALE ---- */
+    /* ---- the PLAY page: CLOCK, MAX VOL, KEY VEL, TRANSP; LEDS SCALE ---- */
     tap(H1_BTN_PLAY);
     go(200);
     tap(H1_BTN_HOME);
@@ -117,40 +117,57 @@ int main(void)
     h1_encoder(H1_ENC_SELECT, 1);
     h1_encoder(H1_ENC_SELECT, 1);
     CHECK(h1_page() == PG_PLAY, "SELECT from SEQ, three on: PLAY");
-    CHECK(!opt[OPT_FX] && !opt[OPT_MAXVOL] && !opt[OPT_KEYVEL] && opt[OPT_TRANS] == TRANS_MID,
-          "every PLAY setting as before until set");
-    st.ip[h1_instrument()].fx[0] = 37;
+    CHECK(!opt[OPT_CLOCK] && !opt[OPT_MAXVOL] && opt[OPT_KEYVEL] == 0 && opt[OPT_TRANS] == TRANS_MID,
+          "every PLAY setting as before until set, KEY VEL on TOUCH");
     h1_encoder(H1_ENC_K1, 1);
-    CHECK(opt[OPT_FX] == 1, "FX ALL");
-    CHECK(st.ip[COZY].fx[0] == 37 && st.ip[BONK].fx[0] == 37, "every instrument takes the FX in hand");
+    CHECK(opt[OPT_CLOCK] == CLOCK_IN, "CLOCK IN");
     { int k; for (k = 0; k < 5; k++) { h1_encoder(H1_ENC_K2, 1); go(150); } }
     CHECK(h1_volume_cap() == 500, "MAX VOL 50%");
     {
         int k;
-        for (k = 0; k < 4; k++) { h1_encoder(H1_ENC_K3, 1); go(150); }
+        for (k = 0; k < 5; k++) { h1_encoder(H1_ENC_K3, 1); go(150); }
         for (k = 0; k < 3; k++) { h1_encoder(H1_ENC_K4, 1); go(150); }
     }
     CHECK(opt[OPT_TRANS] == TRANS_MID + 3, "TRANSP +3");
     {
         uint8_t keep[4];
         memcpy(keep, st.rsv, 4);
-        opt[OPT_FX] = opt[OPT_MAXVOL] = opt[OPT_KEYVEL] = 0;
+        opt[OPT_CLOCK] = opt[OPT_MAXVOL] = opt[OPT_KEYVEL] = 0;
         opt[OPT_TRANS] = TRANS_MID;
         opt_unpack();
-        CHECK(opt[OPT_FX] == 1 && opt[OPT_MAXVOL] == 5 && opt[OPT_KEYVEL] == 4 && opt[OPT_TRANS] == TRANS_MID + 3,
+        CHECK(opt[OPT_CLOCK] == CLOCK_IN && opt[OPT_MAXVOL] == 5 && opt[OPT_KEYVEL] == 5 && opt[OPT_TRANS] == TRANS_MID + 3,
               "all four saved in the state's spare bytes");
+        opt[OPT_KEYVEL] = 1;
+        opt_pack();
+        opt[OPT_KEYVEL] = 3;
+        opt_unpack();
+        CHECK(opt[OPT_KEYVEL] == 1, "KEY VEL 127 saved");
         st.rsv[2] = st.rsv[3] = 0;               /* a 0.3.x state */
         opt_unpack();
-        CHECK(!opt[OPT_MAXVOL] && !opt[OPT_KEYVEL] && opt[OPT_TRANS] == TRANS_MID, "an older state: as before");
+        CHECK(!opt[OPT_CLOCK] && !opt[OPT_MAXVOL] && opt[OPT_KEYVEL] == 0 && opt[OPT_TRANS] == TRANS_MID,
+              "an older state: as before, KEY VEL on TOUCH");
         memcpy(st.rsv, keep, 4);
         opt_unpack();
+        opt[OPT_CLOCK] = CLOCK_OFF;
+        opt_pack();
     }
     tap(H1_BTN_HOME);
     go(200);
-    tap(H1_BTN_FX);
-    h1_encoder(H1_ENC_K3, 3);
-    CHECK(st.ip[COZY].fx[2] == st.ip[KOI].fx[2] && st.ip[KOI].fx[2] == st.ip[h1_instrument()].fx[2],
-          "FX ALL: a change on the FX page goes to every instrument");
+    {
+        int was = h1_instrument(), time0 = st.seq[7], echo0 = st.ip[was].fx[0];
+        tap(H1_BTN_FX);
+        h1_encoder(H1_ENC_K2, -1);
+        h1_encoder(H1_ENC_K1, 2);
+        CHECK(st.seq[7] == time0 - 1 && st.ip[was].fx[0] > echo0, "FX: TIME and ECHO turned");
+        tap(H1_BTN_HOME);
+        h1_encoder(H1_ENC_PRESET, 1);
+        go(300);
+        tap(H1_BTN_FX);
+        CHECK(h1_instrument() != was && st.seq[7] == time0 - 1, "TIME is everyone's");
+        CHECK(st.ip[h1_instrument()].fx[0] == insts[h1_instrument()]->def.fx[0], "ECHO is each instrument's own");
+        h1_encoder(H1_ENC_PRESET, -1);
+        go(300);
+    }
     tap(H1_BTN_HOME);
     go(200);
     {

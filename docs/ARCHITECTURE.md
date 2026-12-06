@@ -4,7 +4,7 @@
 core/        the whole firmware: portable C99, single-precision float, no libc, no malloc
   h1.h         the public face: panel in, sound and picture out
   synth.c      voices, envelopes, LFO, arp, loop recorder, step sequencer, the event queue from the UI
-  fx.c         tone, echo, space
+  fx.c         echo and space, sent to by each instrument; tone, over an instrument
   gfx.c        anti-aliased lines, discs, rings, ellipses, filled polygons, a stroke font
   ui.c         what every control does, the name flash, the knob strip, the settings pages
   inst_*.c     one file per instrument: its sound and its picture, side by side
@@ -159,8 +159,15 @@ LAYERS off (`st.seq[6] == 0`) the stored parts are ignored and recorded notes go
 path as a key, on the instrument in hand. With LAYERS on, the sequencer starts voices on the
 stored part directly, past the arpeggiator (the loop records what the arpeggiator played, not the
 keys held). The engine then renders the voices part by part into a mix per instrument, runs each
-instrument's `post` on its mix, and sums them into the one effects chain, which takes its
-settings from the instrument in hand. An instrument that is not in hand and has gone quiet keeps
+instrument's `post` on its mix and its own TONE (`fx_tone`), and sums them. Each instrument also
+sends its mix to the one echo and the one reverb at its own ECHO and SPACE (`inst_out`, eased across the
+block), so a layer keeps its instrument's FX whatever is in hand. The echo's feedback and the reverb's room
+(and how much of the echo goes into the reverb) are those of the largest ECHO and SPACE among the
+instrument in hand and those heard in the last two seconds or on a playing layer (`FX_HOLD`), so the echo
+between a drum layer's hits keeps its repeats. TIME is everyone's: `st.seq[7]`, TIME + 1, saved with the
+state and the loop's song; 0 there is a state or a loop from before, which takes the TIME the instrument in
+hand had (`time_tidy`). The reverb stops running once nothing has been sent to it for longer than its
+longest tail. An instrument that is not in hand and has gone quiet keeps
 its `post` running for a third of a second, fading, so its tail is not cut. The snapshot for the picture
 leaves out the voices of other instruments.
 
@@ -172,7 +179,9 @@ its voices are a group of their own in `block()` (key: the part, with the layer 
 own LFO, envelope rates and knobs (`lay_set`). A layer no note is on any more is let go when a new one
 needs its slot. Notes with no layer (recorded before 0.2.2) follow their part as it stands, as before.
 
-Every note carries a velocity: the panel's keys 127, MIDI what it was sent with. A voice turns it into
+Every note carries a velocity: the panel's keys KEY VEL's (127 unless set), or with KEY VEL on TOUCH what
+the port read from the key (`h1_key_vel`: on the device fm1-base's lib/touch, which app.c turns on only
+then, `h1_key_touch`), MIDI what it was sent with. A voice turns it into
 a gain (about 20 dB from 1 to 127) and a two-pole low-pass in the mix (open at 127), so the keys sound
 as they did to the bit. A voice taken over while it still sounds starts the new note from where the
 old one was and lets the difference go over a millisecond or two (`Voice.tail`).
@@ -185,6 +194,22 @@ MIDI out (`h1_midi_out`): what the keys, the arpeggiator and the sequencer play,
 CC 20-23 as the home knobs turn. Never a note or a CC 123 that came in over MIDI, so a computer that
 echoes its input does not loop. A note-on or a knob goes out only while the USB queue has room to spare
 (app.c), so a full queue never leaves a note-off out. The device sends it over USB; the FM-1's TRS jack is an input only.
+
+MIDI clock (PLAY's CLOCK). In: the port hands each F8, FA, FB and FC to `h1_midi_clock` from the main loop
+with the time it came in (fm1.toml `midi_stamp`: within 0.05 ms of landing), on a clock the engine can read
+too (`h1_clock_source`). The main loop keeps the pulses' count and their period, eased; the engine reads
+them (a sequence count keeps it off a half-written copy) and, each control block, works out where they put
+the sequencer at the time the block is heard and moves it there (`clock_follow`): the ticks it moves are
+the ticks the loop, the steps, the arpeggiator and the metronome move. A pulse reaches the engine only once
+the main loop reads it, a frame or more late, so between pulses the position runs on at the period, for
+150 ms at most. Positions are counted from a recent pulse, never from the start, so they stay small enough
+for a float. No pulse for 0.3 s: h1's own tempo. A start holds the sequencer at the top until the pulses
+after it give a tempo. Out: the engine calls the port's `h1_clock_out` from the render with F8 every 4
+ticks, FA and an F8 as the sequencer starts, FC as it stops, and the frame of the render each is heard at;
+app.c queues them and its 1 kHz `app_tick` sends each when its frame comes. From the render itself they
+would go out in bunches a block (5.8 ms) apart. The host simulator's `plat_ticks24` is the computer's own
+time, so app.c's clock is `plat_ms` there. `tests/clock.c` holds both on the core alone (pulses stamped
+on time and handed over late), `tests/touch.txt` the device's velocity and clock out.
 
 The saved state is version 9 (3344 bytes; 7 was never released). It has room for 16 instruments
 (`NSLOT`) of nine algorithms each, and keeps in `ninst` how many instruments it was saved with: on a

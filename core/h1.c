@@ -37,15 +37,24 @@ static void defaults(void)
     st.ninst = NINST;
     for (i = 0; i < NINST; i++)
         inst_default(i);
+    st.seq[7] = (uint8_t)(st.ip[0].fx[1] + 1u);
+}
+
+/* a state or a loop from when TIME was each instrument's takes the one of the instrument in hand */
+static void time_tidy(void)
+{
+    if (st.seq[7] < 1 || st.seq[7] > 8)
+        st.seq[7] = (uint8_t)((st.ip[st.inst < NINST ? st.inst : 0].fx[1] & 7u) + 1u);
 }
 
 uint8_t opt[NOPT];
-static const uint8_t OPT_MAX[NOPT] = {16, 2, 1, 1, 1, 1, 2, 2, 1, 8, 6, 24};
+static const uint8_t OPT_MAX[NOPT] = {16, 2, 1, 1, 1, 1, 2, 2, 2, 8, 7, 24};
 const uint8_t KEYVEL[7] = {127, 112, 96, 80, 64, 48, 32};
 
 /* rsv[0]: the channel (0 all, 1..16), PEDAL << 5, WHEEL << 6, LEDS << 7. rsv[1]: BEND, ANIM << 2, EGGS << 3,
- * SCREEN << 4, FX << 6, LEDS' SCALE << 7 (0.4.0). rsv[2]: MAXVOL, KEYVEL << 4. rsv[3]: TRANS + 4 (0.4.0; never
- * 0, so an older state's 0 reads as no transpose). */
+ * SCREEN << 4, (0.4.0's FX ALL << 6, no longer read), LEDS' SCALE << 7 (0.4.0). rsv[2]: MAXVOL, KEYVEL << 4 (TOUCH
+ * 0, 127 7, 112 down to 32 1..6: a state from when 0 was 127 plays at TOUCH). rsv[3]: TRANS + 4 (0.4.0; never 0, so an older state's
+ * 0 reads as no transpose), CLOCK << 5. */
 static uint32_t song_saved, song_given;       /* the song's hash as saved, and as last given (h1_song) */
 static uint32_t song_hash(void);
 
@@ -60,12 +69,13 @@ SMALL void opt_unpack(void)
     opt[OPT_ANIM] = st.rsv[1] >> 2 & 1u;
     opt[OPT_EGGS] = st.rsv[1] >> 3 & 1u;
     opt[OPT_SCREEN] = st.rsv[1] >> 4 & 3u;
-    opt[OPT_FX] = st.rsv[1] >> 6 & 1u;
     if (st.rsv[1] >> 7)
         opt[OPT_LEDS] = 2;
     opt[OPT_MAXVOL] = st.rsv[2] & 15u;
-    opt[OPT_KEYVEL] = st.rsv[2] >> 4 & 15u;
-    opt[OPT_TRANS] = st.rsv[3] ? (uint8_t)((st.rsv[3] & 31u) - 4u) : TRANS_MID;
+    i = st.rsv[2] >> 4;
+    opt[OPT_KEYVEL] = (uint8_t)(i == 7 ? 1 : i && i < 7 ? i + 1 : 0);
+    opt[OPT_TRANS] = (st.rsv[3] & 31u) ? (uint8_t)((st.rsv[3] & 31u) - 4u) : TRANS_MID;
+    opt[OPT_CLOCK] = st.rsv[3] >> 5 & 3u;
     for (i = 0; i < NOPT; i++)
         if (opt[i] > OPT_MAX[i])
             opt[i] = i == OPT_TRANS ? TRANS_MID : 0;
@@ -76,9 +86,9 @@ SMALL void opt_pack(void)
 {
     st.rsv[0] = (uint8_t)(opt[OPT_CHAN] | opt[OPT_PEDAL] << 5 | opt[OPT_WHEEL] << 6 | (opt[OPT_LEDS] == 1) << 7);
     st.rsv[1] = (uint8_t)(opt[OPT_BEND] | opt[OPT_ANIM] << 2 | opt[OPT_EGGS] << 3 | opt[OPT_SCREEN] << 4
-                          | opt[OPT_FX] << 6 | (opt[OPT_LEDS] == 2) << 7);
-    st.rsv[2] = (uint8_t)(opt[OPT_MAXVOL] | opt[OPT_KEYVEL] << 4);
-    st.rsv[3] = (uint8_t)(opt[OPT_TRANS] + 4u);  /* (4..28: never 0, so 0 is an older state's "none") */
+                          | (opt[OPT_LEDS] == 2) << 7);
+    st.rsv[2] = (uint8_t)(opt[OPT_MAXVOL] | (opt[OPT_KEYVEL] == 1 ? 7 : opt[OPT_KEYVEL] ? opt[OPT_KEYVEL] - 1 : 0) << 4);
+    st.rsv[3] = (uint8_t)((opt[OPT_TRANS] + 4u) | opt[OPT_CLOCK] << 5);   /* (TRANS + 4: never 0, an older state's "none") */
 }
 
 SMALL void h1_init(uint32_t sample_rate)
@@ -93,6 +103,9 @@ SMALL void h1_init(uint32_t sample_rate)
 void h1_frame(uint32_t now_ms) { ui_frame(now_ms); }
 void h1_render(int32_t *lr, uint32_t n) { eng_render(lr, n); }
 void h1_stems(int16_t *(*get)(uint32_t off, uint32_t *run), uint32_t stride) { eng_stems(get, stride); }
+void h1_midi_clock(uint8_t status, uint32_t t) { eng_clock_in(status, t); }
+void h1_clock_source(uint32_t (*now)(void), uint32_t hz) { eng_clock_source(now, hz); }
+void h1_clock_out(void (*fn)(uint8_t status, uint32_t frame)) { eng_clock_out(fn); }
 
 const void *h1_state(uint32_t *size)
 {
@@ -136,6 +149,7 @@ SMALL static void song_tidy(void)
     if (st.seq[4] > 2) st.seq[4] = 1;
     if (st.seq[5] > 2) st.seq[5] = CLICK_REC;
     st.seq[6] &= 1;
+    time_tidy();
     for (i = 0; i < NSTEP; i++)
         for (j = 0; j < NSNOTE; j++) {
             if (st.steps[i][j] > 128) st.steps[i][j] = 0;
@@ -248,6 +262,7 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
     st.ninst = NINST;
     st.version = H1_VERSION;
     if (st.inst >= NINST) st.inst = 0;
+    time_tidy();
     st.octave = (int8_t)iclamp(st.octave, -3, 3);
     st.hud &= 1;
     for (i = 0; i < NINST; i++) {

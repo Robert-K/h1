@@ -1,0 +1,37 @@
+# PLAY's KEY VEL, TOUCH as it starts: the panel's keys at the velocity they land with (an analog row's, the top
+# row's through its probe), and 127 with KEY VEL set; then PLAY's CLOCK OUT: a start as a take begins, a stop with PLAY
+wait 600
+out
+key 0 down 40
+wait 100
+key 0 up
+wait 100
+expect_out USB 90 35 28
+key 26 down 100
+wait 100
+key 26 up
+wait 100
+expect_out USB 90 4F 65
+out
+tap SEQ
+turn SELECT 3
+turn K3 1
+turn K1 2
+tap HOME
+wait 200
+key 0 down 40
+wait 100
+key 0 up
+wait 100
+expect_out USB 90 35 7F
+out
+tap REC
+wait 100
+key 0 down
+wait 100
+key 0 up
+wait 300
+expect_out USB FA
+tap PLAY
+wait 100
+expect_out USB FC

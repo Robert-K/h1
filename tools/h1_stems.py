@@ -79,7 +79,7 @@ def main():
     for i, r in enumerate(rows):                     # a stem is never louder than the master is with it, and none
         if r[0] < 2 and max(r[1:]) > 2:              # sounds while the master is silent
             bad.append(f"{i * 0.5:.1f} s: a stem without the master")
-    if resid > 0.2 * master:
+    if resid > 0.3 * master:                         # (tests/stems.txt's four instruments each send at their own ECHO and SPACE)
         bad.append(f"the stems are {resid / master:.0%} off the master")
     mute = os.path.join(os.path.dirname(sys.argv[1]), "stems_mute.wav")
     if os.path.exists(mute):                         # layer 1 muted: stem 1 silent, the hand still on stem 4

@@ -145,7 +145,8 @@ typedef struct H1State {
     uint8_t hud;                 /* the knob strip pinned on the home screen */
     uint8_t keys[4];             /* root, scale, glide, hold */
     uint8_t glo[4];              /* tempo, swing, tune, bright */
-    uint8_t seq[8];              /* mode (loop, step), bars, meter, loop snap, step grid, click, layers */
+    uint8_t seq[8];              /* mode (loop, step), bars, meter, loop snap, step grid, click, layers, the echo's
+                                  * TIME + 1 (0: saved when each instrument had its own) */
     InstParams ip[NSLOT];        /* (NSLOT: room for instruments to come, see H1_VERSION) */
     uint8_t ink[NSLOT][3];
     uint8_t ninst;               /* the instruments it was saved with */
@@ -157,6 +158,8 @@ typedef struct H1State {
     uint8_t step_lay[NSTEP][NSNOTE];    /* each step note's layer, 0 = none (it follows its part as it is now) */
     Layer layer[NLAYER];
 } H1State;
+
+#define fx_time() (st.seq[7] - 1u < 8u ? (int)st.seq[7] - 1 : 3)
 
 /* the four home knobs of an instrument's algorithm, and of the algorithm it is on */
 #define KNOBS(inst, algo) (st.knob[inst][(uint32_t)(algo) < NALGO ? (uint32_t)(algo) : 0u])
@@ -266,9 +269,10 @@ enum { PG_HOME, PG_FX, PG_KEYS, PG_ENV, PG_LFO, PG_GLO, PG_ARP, PG_SEQ, PG_MIDI,
 /* The MIDI and SETUP pages' settings (0.3.1): each 0 as it was before them. Saved packed in H1State.rsv, so
  * the state stays version 9 and a 0.3.0 reads it (and leaves them off). */
 enum { OPT_CHAN, OPT_BEND, OPT_WHEEL, OPT_PEDAL, OPT_ANIM, OPT_EGGS, OPT_SCREEN, OPT_LEDS,
-       OPT_FX, OPT_MAXVOL, OPT_KEYVEL, OPT_TRANS, NOPT };   /* (0.4.0: the PLAY page, from OPT_FX; LEDS 2 = SCALE) */
+       OPT_CLOCK, OPT_MAXVOL, OPT_KEYVEL, OPT_TRANS, NOPT };   /* (0.4.0: the PLAY page, from OPT_CLOCK; LEDS 2 = SCALE) */
 #define TRANS_MID 12             /* OPT_TRANS: semitones + 12 (12: none) */
-extern const uint8_t KEYVEL[];   /* OPT_KEYVEL: the velocity the panel's keys play at */
+extern const uint8_t KEYVEL[];   /* OPT_KEYVEL - 1: the velocity the panel's keys play at (OPT_KEYVEL 0, TOUCH: as pressed) */
+enum { CLOCK_OFF, CLOCK_IN, CLOCK_OUT };
 extern uint8_t opt[NOPT];
 void opt_unpack(void);
 void opt_pack(void);
@@ -302,7 +306,8 @@ enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_PANIC, EV_INST, EV_UNLATCH, EV_REC, EV_PL
        EV_CUE,                   /* a: one of the cues below */
        EV_SUSTAIN,               /* MIDI's sustain pedal: a = 1 down, 0 up */
        EV_CLEAR_LAY,             /* a = 1..NLAYER: what that layer holds, and the layer */
-       EV_NOTE_MOVE };           /* a key held through an octave change: a = from, bits 16..22 to, 24..30 velocity */
+       EV_NOTE_MOVE,             /* a key held through an octave change: a = from, bits 16..22 to, 24..30 velocity */
+       EV_CLOCK };               /* CLOCK IN's transport: a = 1 start (or continue), 0 stop */
 enum { LOOP_EMPTY, LOOP_IDLE, LOOP_ARMED, LOOP_REC, LOOP_PLAY, LOOP_DUB };
 enum { SEQ_LOOP, SEQ_STEP };
 enum { CLICK_REC, CLICK_ON, CLICK_OFF };       /* the metronome: while recording, always, never */
@@ -370,6 +375,9 @@ void eng_load(int pct);
 int eng_vcap(void);
 extern volatile f32 eng_bend, eng_wheel;         /* MIDI in: the pitch bend in semitones, the mod wheel 0..1 */
 void eng_two_cores(int (*run)(void (*fn)(uint32_t), uint32_t arg), int (*wait)(void));
+void eng_clock_in(uint8_t status, uint32_t t);   /* main loop: a clock, start, continue or stop, and when it came */
+void eng_clock_source(uint32_t (*now)(void), uint32_t hz);
+void eng_clock_out(void (*fn)(uint8_t status, uint32_t frame));
 int eng_seq_has(int inst);                       /* main loop: something recorded was played on this instrument */
 extern Voice voices[NVOICE];
 extern int16_t ks_line[NVOICE][2][KS_LEN];

@@ -1,6 +1,8 @@
 /* h1 - the shared effects: TONE (one knob, low-pass below the middle and high-pass above),
  * ECHO (tempo-synced ping-pong, run at half rate so 1.5 s fits in 64 KB) and SPACE (a small
- * comb/all-pass reverb). The four knobs of the FX page are all there is. */
+ * comb/all-pass reverb). One echo and one reverb for everything: each instrument sends to them at its own
+ * ECHO and SPACE, their repeats and their room are those of the largest send that is playing, and TIME is
+ * everyone's. TONE is an instrument's own, over its sound (fx_tone). */
 #include "internal.h"
 #include "dsp.h"
 
@@ -8,7 +10,7 @@
 static int16_t echo_buf[ECHO_N] H1_POOL;
 static uint32_t echo_w;
 static f32 echo_t = 4000.0f, echo_lp, echo_ol, echo_or;
-static f32 send_s, fb_s, wet_s, room_s;
+static f32 fb_s, wet_s, room_s;
 
 #define NCOMB 4
 #define NAP 2
@@ -21,8 +23,8 @@ static int16_t *comb_b[2][NCOMB], *ap_b[2][NAP];
 static uint16_t comb_n[2][NCOMB], ap_n[2][NAP], comb_i[2][NCOMB], ap_i[2][NAP];
 static f32 comb_f[2][NCOMB];
 
-static f32 tone_s[2][2], tone_k = 1.0f;
-static int tone_mode;
+static uint32_t rev_idle;
+#define REV_TAIL (12u * 44100u / CTRL)          /* control blocks: the tail at full SPACE is 90 dB down by then */
 static f32 SRf = 44100.0f;
 
 /* The reverb's lines hold the top half of a float (eight bits of mantissa): its tail keeps its precision all
@@ -117,69 +119,34 @@ static inline void ap_run(int16_t *buf, uint32_t len, uint16_t *ki, f32 *acc)
     *ki = (uint16_t)k;
 }
 
-void fx_block(f32 *l, f32 *r, const InstParams *ip, f32 bpm)
+void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, f32 space, f32 bpm)
 {
     static const f32 DIV[8] = {0.125f, 0.25f, 1.0f / 3.0f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f};   /* in beats */
-    f32 x, send, fb, tgt, wet, room, t;
+    f32 fb, tgt, wet, room, er[CTRL];
     int n, c, i;
 
-    /* TONE */
-    t = (f32)ip->fx[3] * 0.01f;
-    if (t < 0.47f) {
-        tone_mode = 1;
-        tone_k = onepole_k(1.0f / (H1_TAU * 180.0f * exp2fx(t / 0.47f * 6.7f)), SRf);
-    } else if (t > 0.53f) {
-        tone_mode = 2;
-        tone_k = onepole_k(1.0f / (H1_TAU * 20.0f * exp2fx((t - 0.53f) / 0.47f * 7.2f)), SRf);
-    } else
-        tone_mode = 0;
-    if (tone_mode) {
-        f32 k = tone_k, a0 = tone_s[0][0], a1 = tone_s[0][1], b0 = tone_s[1][0], b1 = tone_s[1][1];
-        for (n = 0; n < CTRL; n++) {
-            f32 a = l[n], b = r[n];
-            a0 += (a - a0) * k;
-            a1 += (a0 - a1) * k;
-            b0 += (b - b0) * k;
-            b1 += (b0 - b1) * k;
-            if (tone_mode == 1) {
-                l[n] = a1;
-                r[n] = b1;
-            } else {
-                l[n] = a - a1;
-                r[n] = b - b1;
-            }
-        }
-        tone_s[0][0] = a0;
-        tone_s[0][1] = a1;
-        tone_s[1][0] = b0;
-        tone_s[1][1] = b1;
-    } else
-        for (c = 0; c < 2; c++)
-            tone_s[c][0] = tone_s[c][1] = (c ? r[CTRL - 1] : l[CTRL - 1]);
-
     /* ECHO */
-    x = (f32)ip->fx[0] * 0.01f;
-    send = x * 0.85f;
-    fb = x > 0.0f ? 0.22f + 0.56f * x : 0.0f;
-    tgt = DIV[ip->fx[1] & 7] * 60.0f / bpm * SRf * 0.5f;
+    fb = echo > 0.0f ? 0.22f + 0.56f * echo : 0.0f;
+    tgt = DIV[time & 7] * 60.0f / bpm * SRf * 0.5f;
     while (tgt > 15800.0f)
         tgt *= 0.5f;
     if (tgt < 24.0f)
         tgt = 24.0f;
     {
-        f32 ss = send_s, fs = fb_s, et = echo_t, lp = echo_lp, ol = echo_ol, orr = echo_or;
+        f32 fs = fb_s, et = echo_t, lp = echo_lp, ol = echo_ol, orr = echo_or;
         uint32_t w = echo_w;
         for (n = 0; n < CTRL; n += 2) {
             f32 in, tl, tr;
-            ss += (send - ss) * 0.02f;
             fs += (fb - fs) * 0.02f;
             et += (tgt - et) * 0.0012f;
-            in = (l[n] + r[n] + l[n + 1] + r[n + 1]) * 0.25f * ss;
+            in = (es[n] + es[n + 1]) * 0.25f;
             tl = echo_read(w, et);
             tr = echo_read(w, et * 2.0f);
             lp += (tr * fs - lp) * 0.42f;
             echo_buf[w & (ECHO_N - 1u)] = (int16_t)(softclip(in + lp) * 32767.0f);
             w++;
+            er[n] = (ol + tl) * 0.5f + (orr + tr) * 0.5f;
+            er[n + 1] = tl + tr;
             l[n] += (ol + tl) * 0.5f;
             r[n] += (orr + tr) * 0.5f;
             l[n + 1] += tl;
@@ -187,7 +154,6 @@ void fx_block(f32 *l, f32 *r, const InstParams *ip, f32 bpm)
             ol = tl;
             orr = tr;
         }
-        send_s = ss;
         fb_s = fs;
         echo_t = et;
         echo_lp = lp;
@@ -197,23 +163,24 @@ void fx_block(f32 *l, f32 *r, const InstParams *ip, f32 bpm)
     }
 
     /* SPACE */
-    x = (f32)ip->fx[2] * 0.01f;
-    wet = x * (0.25f + 0.55f * x);
-    room = 0.74f + 0.235f * x;
-    if (x <= 0.0f && wet_s < 0.0005f)
-        return;
+    wet = space * (0.25f + 0.55f * space);
+    room = 0.74f + 0.235f * space;
     {
-        f32 in[CTRL], rm[CTRL], wg[CTRL], o[2][CTRL], ws = wet_s, rs = room_s;
+        f32 in[CTRL], rm[CTRL], o[2][CTRL], ws = wet_s, rs = room_s, fed = 0.0f;
         for (n = 0; n < CTRL; n++) {
             ws += (wet - ws) * 0.002f;
             rs += (room - rs) * 0.002f;
-            wg[n] = ws;
             rm[n] = rs;
-            in[n] = (l[n] + r[n]) * 0.03f + 1e-18f;
+            in[n] = (ss[n] + er[n] * ws) * 0.03f;
+            fed = maxf(fed, absf(in[n]));
+            in[n] += 1e-18f;
             o[0][n] = o[1][n] = 0.0f;
         }
         wet_s = ws;
         room_s = rs;
+        rev_idle = fed > 1e-9f ? 0u : rev_idle + 1u;
+        if (rev_idle > REV_TAIL)
+            return;
         for (c = 0; c < 2; c++) {
             for (i = 0; i < NCOMB; i++)
                 comb_run(comb_b[c][i], comb_n[c][i], &comb_i[c][i], &comb_f[c][i], in, rm, o[c]);
@@ -221,8 +188,38 @@ void fx_block(f32 *l, f32 *r, const InstParams *ip, f32 bpm)
                 ap_run(ap_b[c][i], ap_n[c][i], &ap_i[c][i], o[c]);
         }
         for (n = 0; n < CTRL; n++) {
-            l[n] += o[0][n] * wg[n] * 2.2f;
-            r[n] += o[1][n] * wg[n] * 2.2f;
+            l[n] += o[0][n] * 2.2f;
+            r[n] += o[1][n] * 2.2f;
         }
+    }
+}
+
+void fx_tone(f32 z[2][2], int t, f32 *l, f32 *r)
+{
+    f32 x = (f32)t * 0.01f, k;
+    int n, hp;
+    if (x >= 0.47f && x <= 0.53f) {
+        z[0][0] = z[0][1] = l[CTRL - 1];
+        z[1][0] = z[1][1] = r[CTRL - 1];
+        return;
+    }
+    hp = x > 0.53f;
+    k = hp ? onepole_k(1.0f / (H1_TAU * 20.0f * exp2fx((x - 0.53f) / 0.47f * 7.2f)), SRf)
+           : onepole_k(1.0f / (H1_TAU * 180.0f * exp2fx(x / 0.47f * 6.7f)), SRf);
+    {
+        f32 a0 = z[0][0], a1 = z[0][1], b0 = z[1][0], b1 = z[1][1];
+        for (n = 0; n < CTRL; n++) {
+            f32 a = l[n], b = r[n];
+            a0 += (a - a0) * k;
+            a1 += (a0 - a1) * k;
+            b0 += (b - b0) * k;
+            b1 += (b0 - b1) * k;
+            l[n] = hp ? a - a1 : a1;
+            r[n] = hp ? b - b1 : b1;
+        }
+        z[0][0] = a0;
+        z[0][1] = a1;
+        z[1][0] = b0;
+        z[1][1] = b1;
     }
 }

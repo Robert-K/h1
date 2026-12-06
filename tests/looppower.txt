@@ -2,6 +2,13 @@
 # (app.c, ring_step), so a loop never stopped is there after a power-off. Run by tests/run_tests.sh in fm1-base's
 # host simulator: ./build.sh --host, then app/build/host/h1_host tests/looppower.txt app/build/host
 wait 600
+# KEY VEL 127, saved: the simulator's strum presses keys with no sensing behind them, which TOUCH would wait for
+tap SEQ
+turn SELECT 3
+turn K3 1
+tap HOME
+tap SAVE
+wait 500
 # a take: REC arms, a key starts it, REC closes it and the loop plays on
 tap REC
 wait 100
@@ -107,7 +114,7 @@ strum 0 15 30
 wait 300
 tap REC
 # (timed so the overdub lands while the take's save is under way)
-wait 240
+wait 320
 tap REC
 key 17 down
 wait 200

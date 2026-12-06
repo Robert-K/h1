@@ -1,5 +1,30 @@
 # Changelog
 
+## Unreleased
+
+Saved states and loops from 0.4.0 load as they were; every new setting starts as before, but KEY VEL, which
+starts on TOUCH.
+
+**FX, each instrument's own** (#61)
+- ECHO and SPACE are how much of an instrument goes to the one echo and the one reverb everything shares, and
+  TONE is over the instrument's own sound. A layer keeps its instrument's FX when another is in hand, so a
+  drum layer keeps its echo under a dry lead, and turning the lead's ECHO up leaves the drums' alone. The
+  repeats and the room are those of the largest ECHO and SPACE playing. TIME is the same for everyone: a state
+  or a loop saved before takes the TIME of the instrument that was in hand. TONE is on each instrument's stem.
+- PLAY's FX (EACH or ALL) is gone: what ALL was for is how FX works now.
+
+**MIDI clock** (PLAY's CLOCK, where FX was)
+- **IN**: the loop, the steps, the arpeggiator, the metronome and ECHO's TIME follow a clock from USB or the
+  TRS jack, and its start, continue and stop. With no clock for a third of a second, h1's own tempo again.
+- **OUT**: h1's tempo as a clock over USB, with a start and a stop as the sequencer starts and stops, each
+  pulse sent within a millisecond of its time.
+
+**Velocity from the keys** (#82, #47)
+- KEY VEL on the PLAY page has a new first setting, **TOUCH**, and starts on it: the FM-1's own keys play as hard
+  as they are pressed, read from the keys with no change to the hardware (fm1-base's lib/touch). The top row's
+  seven keys give their velocity too. A state saved with KEY VEL at 127 comes up on TOUCH (0.4.0 saved 127 as
+  "not set"); turn KEY VEL to 127 for every note at full again.
+
 ## 0.4.0
 
 Identity `FM-1_481000400`. What the GitHub issues and Reddit asked for most, USB audio stems, and the

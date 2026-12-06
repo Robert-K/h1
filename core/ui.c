@@ -29,7 +29,7 @@ static const char *const O_ARPMODE[] = {"OFF", "UP", "DOWN", "UPDN", "RAND", "OR
 static const char *const O_RATE[] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
 static const char *const O_SHAPE[] = {"SINE", "TRI", "RAMP", "SQR", "STEP", "DRIFT"};
 static const char *const O_TARGET[] = {"PITCH", "K1", "K2", "K3", "K4", "LEVEL", "PAN"};
-static const char *const O_TIME[] = {"1/32", "1/16", "1/8T", "1/8", "3/16", "1/4", "3/8", "1/2"};
+static const char *const O_TIME[] = {"", "1/32", "1/16", "1/8T", "1/8", "3/16", "1/4", "3/8", "1/2"};
 static const char *const O_ROOT[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const O_SCALE[] = {"CHROM", "MAJOR", "MINOR", "PENTA", "MPENT", "BLUES", "DORIAN", "WHOLE"};
 static const char *const O_ONOFF[] = {"OFF", "ON"};
@@ -45,14 +45,14 @@ static const char *const O_BEND[] = {"OFF", "2", "12"};
 static const char *const O_ONOFF_R[] = {"ON", "OFF"};
 static const char *const O_SCREEN[] = {"AUTO", "FAST", "SAFE"};
 static const char *const O_LEDS[] = {"PLAYED", "SEQ", "SCALE"};
-static const char *const O_FXALL[] = {"EACH", "ALL"};
+static const char *const O_CLOCK[] = {"OFF", "IN", "OUT"};
 static const char *const O_MAXVOL[] = {"100%", "90%", "80%", "70%", "60%", "50%", "40%", "30%", "20%"};
-static const char *const O_KEYVEL[] = {"127", "112", "96", "80", "64", "48", "32"};
+static const char *const O_KEYVEL[] = {"TOUCH", "127", "112", "96", "80", "64", "48", "32"};
 
 /* in the order of the buttons that open them, reading the panel's two rows left to right */
 const PageDef pages[NPAGE] = {
     {"HOME", {{0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0}, {0, 0, 0, 0, 0, 0}}},
-    {"FX", {{"ECHO", PK_PCT, 100, 0, 0, 0}, {"TIME", PK_ENUM, 7, 0, 0, O_TIME},
+    {"FX", {{"ECHO", PK_PCT, 100, 0, 0, 0}, {"TIME", PK_ENUM, 8, 1, 0, O_TIME},
             {"SPACE", PK_PCT, 100, 0, 0, 0}, {"TONE", PK_PCT, 100, 0, -50, 0}}},
     {"KEYS", {{"ROOT", PK_ENUM, 11, 0, 0, O_ROOT}, {"SCALE", PK_ENUM, 7, 0, 0, O_SCALE},
               {"GLIDE", PK_PCT, 100, 0, 0, 0}, {"HOLD", PK_ENUM, 2, 0, 0, O_HOLD}}},
@@ -72,8 +72,8 @@ const PageDef pages[NPAGE] = {
     {"SETUP", {{"ANIM", PK_ENUM, 1, 0, 0, O_ONOFF_R}, {"EGGS", PK_ENUM, 1, 0, 0, O_ONOFF_R},
                {"SCREEN", PK_ENUM, 2, 0, 0, O_SCREEN}, {"LEDS", PK_ENUM, 2, 0, 0, O_LEDS}}},
     /* 0.4.0: FX for every instrument at once, a cap on the volume, the panel keys' velocity, a transpose */
-    {"PLAY", {{"FX", PK_ENUM, 1, 0, 0, O_FXALL}, {"MAX VOL", PK_ENUM, 8, 0, 0, O_MAXVOL},
-              {"KEY VEL", PK_ENUM, 6, 0, 0, O_KEYVEL}, {"TRANSP", PK_INT, 24, 0, -TRANS_MID, 0}}},
+    {"PLAY", {{"CLOCK", PK_ENUM, 2, 0, 0, O_CLOCK}, {"MAX VOL", PK_ENUM, 8, 0, 0, O_MAXVOL},
+              {"KEY VEL", PK_ENUM, 7, 0, 0, O_KEYVEL}, {"TRANSP", PK_INT, 24, 0, -TRANS_MID, 0}}},
 };
 static const ParamDef P_GRID = {"GRID", PK_ENUM, 2, 0, 0, O_GRID};
 
@@ -94,7 +94,7 @@ uint8_t *page_value(int pg, int i)
     case PG_ARP: return &ip->arp[i];
     case PG_LFO: return &ip->lfo[i];
     case PG_ENV: return &ip->env[i];
-    case PG_FX: return &ip->fx[i];
+    case PG_FX: return i == 1 ? &st.seq[7] : &ip->fx[i];
     case PG_KEYS: return &st.keys[i];
     case PG_GLO: return &st.glo[i];
     case PG_SEQ: return &st.seq[i == 3 && st.seq[0] == SEQ_STEP ? 4 : i];
@@ -147,6 +147,7 @@ static int layer_rec_was, layers_n;              /* a take going into a layer, a
 static uint32_t enc_ms[H1_NENC];
 static uint8_t key_note[H1_NKEYS];
 static uint8_t key_down[H1_NKEYS];
+static uint8_t key_vel[H1_NKEYS];
 static uint32_t btn_held;
 static uint32_t btn_ms[H1_NBTN];
 static uint8_t btn_fired[H1_NBTN];
@@ -532,7 +533,9 @@ static int key_pitch(int key)
     return iclamp(scale_snap(53 + key + 12 * st.octave) + opt[OPT_TRANS] - TRANS_MID, 0, 127);
 }
 
-SMALL void h1_key(int key, int down)
+int h1_key_touch(void) { return opt[OPT_KEYVEL] == 0; }
+
+SMALL void h1_key_vel(int key, int down, int vel)
 {
     if (key < 0 || key >= H1_NKEYS)
         return;
@@ -544,12 +547,15 @@ SMALL void h1_key(int key, int down)
             return;
         key_down[key] = 1;
         key_note[key] = (uint8_t)note;
-        eng_post_note(1, note, KEYVEL[opt[OPT_KEYVEL]], 0);   /* (PLAY's KEY VEL: 127 unless set) */
+        key_vel[key] = (uint8_t)(opt[OPT_KEYVEL] ? KEYVEL[opt[OPT_KEYVEL] - 1] : vel > 0 ? imin(vel, 127) : 127);
+        eng_post_note(1, note, key_vel[key], 0);
     } else if (key_down[key]) {
         key_down[key] = 0;
         eng_post(EV_NOTE_OFF, key_note[key]);
     }
 }
+
+void h1_key(int key, int down) { h1_key_vel(key, down, 0); }
 
 SMALL void h1_midi(uint8_t status, uint8_t d1, uint8_t d2)
 {
@@ -669,7 +675,7 @@ static APART void octave(int d)
     step = st.octave > was ? -1 : 1;
     for (k = step < 0 ? H1_NKEYS - 1 : 0; k >= 0 && k < H1_NKEYS; k += step)
         if (key_down[k] && (n = key_pitch(k)) != key_note[k]) {
-            eng_post_move(key_note[k], n, KEYVEL[opt[OPT_KEYVEL]]);
+            eng_post_move(key_note[k], n, key_vel[k]);
             key_note[k] = (uint8_t)n;
         }
     toast("OCT ", st.octave, 1, 0, -1);
@@ -960,14 +966,6 @@ static void set_knob(int i, int v)
         eng_mout3(0xB0u, (uint8_t)(20 + i), (uint8_t)((*k * 127 + 50) / 100));
 }
 
-static APART void fx_all(void)
-{
-    int k, j;
-    for (k = 0; k < NINST; k++)
-        for (j = 0; j < 4; j++)
-            st.ip[k].fx[j] = st.ip[st.inst].fx[j];
-}
-
 static APART void set_param(int i, int v)
 {
     const ParamDef *p = page_param(page, i);
@@ -985,12 +983,8 @@ static APART void set_param(int i, int v)
     *q = (uint8_t)v;
     if (page == PG_KEYS && i == 3 && v != 1)
         eng_post(EV_UNLATCH, 0);
-    if (page == PG_FX && opt[OPT_FX])            /* FX ALL: every instrument's FX the same, so a change of */
-        fx_all();                                /* instrument (or a layer of another) keeps the sound's FX */
     if (page == PG_MIDI || page == PG_SETUP || page == PG_PLAY) {
         opt_pack();
-        if (page == PG_PLAY && i == 0 && v)
-            fx_all();
         if (page == PG_MIDI && i == OPT_PEDAL && !v)
             eng_post(EV_SUSTAIN, 0);             /* (a pedal down when it was switched off lets go) */
         if (page == PG_MIDI && i == OPT_BEND && !v)

@@ -153,7 +153,7 @@ it: the FM-1 isn't a sound card for the computer.
 | 7-8 | Stem 3: the next one again |
 | 9-10 | Stem 4: everything else |
 
-Each stem is an instrument at its own volume and MASTER, dry: ECHO, SPACE, TONE, the metronome and
+Each stem is an instrument at its own volume, TONE and MASTER, dry: ECHO, SPACE, the metronome and
 the cue voice are only on 1-2, because they run over the whole mix. With fewer than three instruments
 on the loop's layers, the instrument in hand takes the next free stem, so without LAYERS what you
 play is on 3-4. Two layers on the same instrument share its stem. A layer keeps its stem while muted, so a take
@@ -164,7 +164,8 @@ takes channels 1 and 2. To split a ten-channel file into five stereo ones, run
 **MIDI in,** over USB or the TRS jack, on any channel (or the one CHAN on the MIDI page picks):
 
 - Notes play the instrument in hand at their velocity, about 20 dB from the softest to the hardest,
-  and darker the softer they are. The FM-1's own keys play at full.
+  and darker the softer they are. The FM-1's own keys play as hard as they are pressed (KEY VEL on
+  the PLAY page, TOUCH), or at the one velocity KEY VEL is set to.
 - CC 20 to 23 turn the four knobs. CC 123 stops every note.
 - Off until you turn them on, on the MIDI page: pitch bend (BEND, 2 or 12 semitones), the mod wheel
   (WHEEL, deeper live modulation) and a sustain pedal (PEDAL, CC 64).
@@ -176,6 +177,15 @@ takes channels 1 and 2. To split a ten-channel file into five stereo ones, run
   MIDI, or h1 can play another synth.
 - CC 20 to 23 as the four knobs turn.
 - A note that came in over MIDI isn't sent back out, so a DAW that echoes its input doesn't loop.
+
+**MIDI clock,** with CLOCK on the PLAY page (OFF until you set it):
+
+- **IN**: the loop, the step sequencer, the arpeggiator, the metronome and ECHO's TIME follow a clock
+  that comes in over USB or the TRS jack. A start (or continue) plays the loop or the pattern from the
+  top and a stop stops it. Without a clock coming in for a third of a second, h1 keeps its own tempo
+  again. Song position isn't read: a DAW started in the middle of its song starts h1 from the top.
+- **OUT**: h1 sends its tempo over USB as a clock, all the time, with a start as the loop or the pattern
+  starts (a first take starts it too) and a stop as it stops.
 
 **The loop as a MIDI file.** Send h1 the SysEx message `F0 7D 68 31 4C F7` over USB-MIDI and it sends
 the loop back as SysEx (the screen says `SENDING LOOP`, then `LOOP SENT`). Save what comes back to a
@@ -228,18 +238,19 @@ there are notes, with the playing step flipped. Up to sixteen steps each key is 
 thirty-two each key is two. A step holds up to eight notes. With LEDS set to SCALE, the keys in the
 KEYS page's scale are lit instead (the roots, on CHROM), a played one goes dark, and the steps stay off the keys.
 
-**The PLAY page** (SELECT on past SETUP) is for playing out. Each setting starts as before.
+**The PLAY page** (SELECT on past SETUP) is for playing out. Each setting starts as before, but KEY VEL,
+which starts on TOUCH.
 
 | Knob | Setting | What it does |
 |---|---|---|
-| 1 | FX | EACH (as before) or ALL: every instrument gets the FX of the one in hand, and a change on the FX page goes to all of them, so changing instrument (or a layer on another) no longer changes the echo or the space |
+| 1 | CLOCK | MIDI clock: OFF, IN (h1 follows a clock that comes in) or OUT (h1 sends one). See [USB audio and MIDI](#usb-audio-and-midi) |
 | 2 | MAX VOL | A cap on MASTER, 100% down to 20%: MASTER all the way up gives what it gave at that place, so the FM-1 can be handed to someone without it getting loud |
-| 3 | KEY VEL | The velocity the FM-1's own keys play at: 127 as before, or down to 32, to sit with an external keyboard's softer notes |
+| 3 | KEY VEL | The velocity the FM-1's own keys play at: TOUCH (where it starts), as hard as each key is pressed, read from the keys themselves with no change to the FM-1; or 127 for every note, as it was before, or down to 32, to sit with an external keyboard's softer notes |
 | 4 | TRANSP | The panel's keys up or down to 12 semitones. Scale and root stay on the keys you play, so a shape you know plays in another key |
 
 The four knobs belong to the algorithm. Turn ALGORITHM and they stand where you last left them on
-that algorithm, not where they were on the one before. The settings pages and the instrument's
-volume belong to the instrument: the volume is saved with it, and resetting the instrument puts it
+that algorithm, not where they were on the one before. The settings pages (all but the FX
+page's TIME, which is everyone's) and the instrument's volume belong to the instrument: the volume is saved with it, and resetting the instrument puts it
 back to full.
 
 **LAYERS** gives the sequencer more than one instrument, and it's on unless you turn it off with
@@ -251,8 +262,11 @@ the same way: each run of step-write is a layer.
 
 Each layer keeps its own instrument, algorithm, four knobs, ENV and LFO, as they stood when its
 take ended. Record a bass on COZY, turn COZY into a pad and record over it: the bass stays a bass.
-Up to sixteen layers. The effects are one chain that follows the instrument in hand, and the
-instrument's volume is shared by its layers (hold EDIT and turn MASTER or SELECT to sit one
+Up to sixteen layers. The FX page is the instrument's too, and its layers share it with its volume: TONE
+is over the instrument's own sound, and ECHO and SPACE are how much of it goes to the one echo and the
+one reverb that everything shares. Their repeats and their room are those of the largest ECHO and
+SPACE playing, and TIME is the same for everyone. So a drum layer keeps its echo when you change to a
+dry lead, and turning the lead's ECHO up doesn't touch the drums'. The instrument's volume is shared by its layers (hold EDIT and turn MASTER or SELECT to sit one
 instrument under another). The eight voices are shared by all the layers, and a step holds eight
 notes in all. With the ARP on, the loop records the notes the arpeggiator played.
 A loop is 1 to 128 bars (BARS on the SEQ page) and holds 1,024 notes across all its layers; a note

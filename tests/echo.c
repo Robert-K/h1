@@ -9,10 +9,21 @@
 #include "../core/internal.h"
 
 void fx_init(f32 sr);
-void fx_block(f32 *l, f32 *r, const InstParams *ip, f32 bpm);
+void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, f32 space, f32 bpm);
 
 #define HEAR (44100 / CTRL)                      /* one second of blocks */
 static f32 take[2][HEAR * CTRL];
+
+static void fx(f32 *l, f32 *r, InstParams *ip)    /* one instrument, sent at its ECHO */
+{
+    f32 es[CTRL], ss[CTRL];
+    int n;
+    for (n = 0; n < CTRL; n++) {
+        es[n] = (l[n] + r[n]) * 0.85f * (f32)ip->fx[0] * 0.01f;
+        ss[n] = 0.0f;
+    }
+    fx_block(l, r, es, ss, ip->fx[1], (f32)ip->fx[0] * 0.01f, 0.0f, 120.0f);
+}
 
 static void silence(InstParams *ip, long blocks)
 {
@@ -21,7 +32,7 @@ static void silence(InstParams *ip, long blocks)
     for (b = 0; b < blocks; b++) {
         memset(l, 0, sizeof l);
         memset(r, 0, sizeof r);
-        fx_block(l, r, ip, 120.0f);
+        fx(l, r, ip);
     }
 }
 
@@ -34,7 +45,7 @@ static void listen(InstParams *ip, f32 *out)     /* a 50 ms note, then what the 
             int t = b * CTRL + n;
             l[n] = r[n] = t < 2205 ? 0.5f * sinf(6.2831853f * 440.0f * (f32)t / 44100.0f) : 0.0f;
         }
-        fx_block(l, r, ip, 120.0f);
+        fx(l, r, ip);
         for (n = 0; n < CTRL; n++)
             out[b * CTRL + n] = l[n] - (b * CTRL + n < 2205 ? 0.5f * sinf(6.2831853f * 440.0f * (f32)(b * CTRL + n) / 44100.0f) : 0.0f);
     }

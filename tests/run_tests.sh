@@ -19,6 +19,8 @@ rm -f "$out/export.syx"
 python3 tools/h1_loop_mid.py "$out/export.syx" "$out/export.mid" > "$out/export.txt"
 cat "$out/export.txt"
 grep -q "h1 loop: 51 notes, 3 tracks" "$out/export.txt"
+# KEY VEL TOUCH: the keys at the velocity the sensing reads; CLOCK OUT's start and stop over USB
+"$out/h1_host" tests/touch.txt "$out"
 # stems (USB audio's channels 3..10): three layers and the instrument in hand, each on its own pair, adding up to the master
 "$out/h1_host" tests/stems.txt "$out"
 python3 tools/h1_stems.py "$out/stems.wav" --check
@@ -86,6 +88,10 @@ ASAN_OPTIONS=detect_leaks=0 build/h1v040
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/songmode.c -o build/h1songmode -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1songmode
+# CLOCK IN followed, CLOCK OUT on time, and a layer's FX sends its own
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/clock.c -o build/h1clock -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1clock
 # g_line against a distance worked out in floats at every pixel: never more than one ink level off
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/gfx.c tests/lines.c -o build/h1lines -lm
