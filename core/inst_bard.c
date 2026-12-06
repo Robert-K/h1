@@ -120,15 +120,17 @@ static void pluck_render(Voice *v, const Blk *b, f32 *out, int n, f32 pitch)
 {
     const BAlgo *a = &BA[B.algo];
     const SmpZone *z = smp_zone(a->bank, v->q[1], pitch);
-    f32 *line = ks_line[v->idx][0], *line2 = ks_line[v->idx][1];
+    int16_t *line = ks_line[v->idx][0], *line2 = ks_line[v->idx][1];
     f32 e[CTRL], tl = v->s[12], c = B.course * 0.9f, hiss = B.age * B.age * 0.004f, lev = a->level * B_PLUCK;
-    f32 g = clampf(v->ph[4] * B.gs, 0.05f, 0.985f), t60 = clampf(v->ph[5], 0.05f, 20.0f) * B.ts;
+    f32 g = clampf(v->ph[4] * B.gs, 0.05f, 0.985f), t60 = clampf(v->ph[5], 0.05f, 20.0f) * B.ts, t1[3], t2[3];
     Str s1, s2;
     uint32_t w = v->u[0] & STR_MASK, w2 = v->u[1] & STR_MASK, kill = v->q[2];
     int i, two = c > 0.01f;
 
     str_set(&s1, mtof(pitch), g, t60, b->sr);
     str_set(&s2, mtof(pitch + beside(pitch)), g, t60 * 0.85f, b->sr);
+    str_tap0(line, w, &s1, t1);
+    str_tap0(line2, w2, &s2, t2);
     if (!smp_done(z, &v->r[0])) {                /* the recorded pluck at the note's speed, and BITE: what with */
         smp_read(z, &v->r[0], v->q[0], z->gain, e, n, 0);
         for (i = 0; i < n; i++) {
@@ -139,18 +141,19 @@ static void pluck_render(Voice *v, const Blk *b, f32 *out, int n, f32 pitch)
         for (i = 0; i < n; i++)
             e[i] = 0.0f;
     for (i = 0; i < n; i++) {
-        f32 fb = str_back(line, w, &s1, &v->s[0]), o, o2 = 0.0f;
+        f32 fb = str_loop(str_tap(line, w, &s1, t1), &s1, &v->s[0]), o, o2 = 0.0f;
         int old = kill != 0;
         if (kill) {                              /* (the first trip round still carries the last note) */
             fb *= maxf(0.0f, 1.0f - (v->s[13] - (f32)kill) * (1.0f / (f32)B_FADE));
             kill--;
         }
         o = e[i] + fb;
-        line[w] = o;
+        line[w] = f16_put(o);
         w = (w + 1u) & STR_MASK;
         if (two) {                               /* COURSE: the string beside it, plucked with it */
-            o2 = e[i] * 0.85f + (old ? 0.0f : str_back(line2, w2, &s2, &v->s[2]));
-            line2[w2] = o2;
+            f32 y2 = str_tap(line2, w2, &s2, t2);
+            o2 = e[i] * 0.85f + (old ? 0.0f : str_loop(y2, &s2, &v->s[2]));
+            line2[w2] = f16_put(o2);
             w2 = (w2 + 1u) & STR_MASK;
         }
         out[i] = (o + c * o2 + hiss * noise_s(&v->u[2])) * lev;

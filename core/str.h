@@ -62,13 +62,51 @@ static inline void str_set(Str *s, f32 hz, f32 g, f32 t60, f32 sr)
     s->rho = exp2fx(-9.966f / (maxf(t60, 0.02f) * hz));
 }
 
-/* What comes back round the loop for the sample about to be written at line[w]. mem: two floats of the
- * string's own (the lowpass and the slow average). */
-static inline f32 str_back(const f32 *line, uint32_t w, const Str *s, f32 *mem)
+/* The line holds 16-bit floats: a sign, five bits of exponent and ten of mantissa, 2^-30 to just under 4 (the
+ * most measured is under 3). Fixed point loses a dying string at about -40 dB. */
+static inline int16_t f16_put(f32 x)
+{
+    union { f32 f; uint32_t u; } c;
+    uint32_t a;
+    int32_t h;
+    c.f = x;
+    a = (c.u & 0x7FFFFFFFu) + 0x1000u;
+    h = a < (97u << 23) ? 0 : (a >= (129u << 23) ? 32767 : (int32_t)((a - (97u << 23)) >> 13));
+    return (int16_t)(c.u >> 31 ? -h : h);
+}
+
+static inline f32 f16_get(int16_t h)
+{
+    union { f32 f; uint32_t u; } c;
+    uint32_t m = (uint32_t)(h < 0 ? -h : h);
+    c.u = ((m << 13) + (97u << 23)) | (h < 0 ? 0x80000000u : 0u);
+    return m ? c.f : 0.0f;
+}
+
+/* The four taps a whole period back, for the sample about to be written at line[w]. t: the three older
+ * ones, carried from sample to sample, so each sample reads only the newest; str_tap0 fills it. */
+static inline void str_tap0(const int16_t *line, uint32_t w, const Str *s, f32 *t)
 {
     uint32_t i = w - s->n;
-    f32 y = s->h[0] * line[i & STR_MASK] + s->h[1] * line[(i - 1u) & STR_MASK]
-          + s->h[2] * line[(i - 2u) & STR_MASK] + s->h[3] * line[(i - 3u) & STR_MASK];
+    t[0] = f16_get(line[(i - 1u) & STR_MASK]);
+    t[1] = f16_get(line[(i - 2u) & STR_MASK]);
+    t[2] = f16_get(line[(i - 3u) & STR_MASK]);
+}
+
+static inline f32 str_tap(const int16_t *line, uint32_t w, const Str *s, f32 *t)
+{
+    f32 x = f16_get(line[(w - s->n) & STR_MASK]), y;
+    y = s->h[0] * x + s->h[1] * t[0] + s->h[2] * t[1] + s->h[3] * t[2];
+    t[2] = t[1];
+    t[1] = t[0];
+    t[0] = x;
+    return y;
+}
+
+/* What comes back round the loop from the taps' y. mem: two floats of the string's own (the lowpass and
+ * the slow average). */
+static inline f32 str_loop(f32 y, const Str *s, f32 *mem)
+{
     mem[1] += s->k * (y - mem[1]);
     mem[0] += s->g * (y - STR_DCB * mem[1] - mem[0]);
     return mem[0] * s->rho;

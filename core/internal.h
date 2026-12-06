@@ -361,7 +361,7 @@ extern volatile f32 eng_bend, eng_wheel;         /* MIDI in: the pitch bend in s
 void eng_two_cores(int (*run)(void (*fn)(uint32_t), uint32_t arg), int (*wait)(void));
 int eng_seq_has(int inst);                       /* main loop: something recorded was played on this instrument */
 extern Voice voices[NVOICE];
-extern f32 ks_line[NVOICE][2][KS_LEN];
+extern int16_t ks_line[NVOICE][2][KS_LEN];
 extern uint32_t eng_rng;
 
 /* scale helper shared by UI and engine */

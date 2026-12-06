@@ -119,9 +119,10 @@ static void twang_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     const TAlgo *a = &TA[T.algo];
     const SmpZone *z;
-    f32 *line = ks_line[v->idx][0], *line2 = ks_line[v->idx][1];
+    int16_t *line = ks_line[v->idx][0], *line2 = ks_line[v->idx][1];
     f32 e[CTRL], pitch = v->pitch + b->bend + a->transpose, thr = T.thr, tl = v->s[12], amp, lev = a->level * T_LEVEL;
     f32 ta = T.tone < 0.45f ? lerpf(0.12f, 1.0f, T.tone * (1.0f / 0.45f)) : 1.0f + (T.tone - 0.45f) * 3.0f;
+    f32 t1[3], t2[3];
     Str s1, s2;
     uint32_t w = v->u[0] & STR_MASK, w2 = v->u[1] & STR_MASK, kill = v->q[2], pk;
     int i, second = a->second, fed;
@@ -154,9 +155,11 @@ static void twang_render(Voice *v, const Blk *b, f32 *out, int n)
         for (i = 0; i < n; i++)
             e[i] = 0.0f;
     pk = (uint32_t)clampf(T.pick * s1.len, 1.0f, (f32)(KS_LEN - 8));
+    str_tap0(line, w, &s1, t1);
+    str_tap0(line2, w2, &s2, t2);
 
     for (i = 0; i < n; i++) {
-        f32 fb = str_back(line, w, &s1, &v->s[0]), o, y;
+        f32 fb = str_loop(str_tap(line, w, &s1, t1), &s1, &v->s[0]), o, y;
         int old = kill != 0;
         if (kill) {                              /* (the first trip round still carries the last note) */
             fb *= maxf(0.0f, 1.0f - (v->s[13] - (f32)kill) * (1.0f / (f32)T_FADE));
@@ -164,18 +167,18 @@ static void twang_render(Voice *v, const Blk *b, f32 *out, int n)
         }
         o = e[i] + fb;
         if (o > thr) o = thr + (o - thr) * 0.2f;                 /* the bridge: one-sided, so it rattles */
-        line[w] = o;
-        y = o - T.comb * line[(w - pk) & STR_MASK];              /* PICK: where along the string */
+        line[w] = f16_put(o);
+        y = o - T.comb * f16_get(line[(w - pk) & STR_MASK]);              /* PICK: where along the string */
         w = (w + 1u) & STR_MASK;
         if (second) {
-            f32 o2 = str_back(line2, w2, &s2, &v->s[2]);
+            f32 o2 = str_loop(str_tap(line2, w2, &s2, t2), &s2, &v->s[2]);
             if (second == 1) {
                 if (old)
                     o2 = 0.0f;
                 o2 += e[i] * 0.8f;
             } else
                 o2 += o * 0.012f;
-            line2[w2] = o2;
+            line2[w2] = f16_put(o2);
             w2 = (w2 + 1u) & STR_MASK;
             y += o2 * (second == 2 ? 0.8f : 0.75f);
         }

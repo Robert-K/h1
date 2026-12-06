@@ -11,7 +11,7 @@ void fx_block(f32 *l, f32 *r, const InstParams *ip, f32 bpm);
 f32 sin_tab[SIN_N + 1];
 H1State st;
 Voice voices[NVOICE];
-f32 ks_line[NVOICE][2][KS_LEN] H1_POOL;
+int16_t ks_line[NVOICE][2][KS_LEN] H1_POOL;
 uint32_t eng_rng = 0x2F6E2B1u;
 
 const InstDef *const insts[NINST] = {&inst_cozy, &inst_orbit, &inst_koi, &inst_haunt, &inst_tide,
@@ -265,7 +265,7 @@ static void voice_on_part(int note, int part, int seq, int lay, int vel)
         v->serial = serial;
         v->idx = idx;
         for (j = 0; j < KS_LEN; j++)
-            ks_line[idx][0][j] = ks_line[idx][1][j] = 0.0f;
+            ks_line[idx][0][j] = ks_line[idx][1][j] = 0;
     }
     v->last = was;
     v->declick = was != 0.0f;
@@ -1644,7 +1644,7 @@ static void switch_instrument(int i)
         voices[v].serial = serial;
         voices[v].idx = (uint8_t)v;
         for (j = 0; j < KS_LEN; j++)
-            ks_line[v][0][j] = ks_line[v][1][j] = 0.0f;
+            ks_line[v][0][j] = ks_line[v][1][j] = 0;
     }
     ir[i].at = blkno - 2u;                       /* (its knobs are taken as they stand, not eased from where they were) */
     for (j = 0; j < NINST; j++)
