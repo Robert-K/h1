@@ -22,6 +22,8 @@ ble = false
 # OCT- and OCT+ held: the USB port as a host for a USB-MIDI keyboard or synth (powered hub or adapter: the FM-1 gives
 # the port no power). Boot is always a device, so a computer can always reach it after a restart.
 usb_host = true
+# the RAM code and .data (69 KB) stored LZMA-packed and unpacked at boot: about 34 KB of the app slot back
+boot_pack = true
 # fm1-base's own fonts only draw its update, crash and safe-mode screens (h1 draws with its own stroke font):
 # stored trimmed to each glyph's lit box and Huffman-coded, the same pixels in about 17.5 KB instead of 61 KB
 font_trim = true

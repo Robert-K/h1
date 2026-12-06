@@ -308,6 +308,11 @@ and the recordings are 162,048 of the difference):
 | Pool | 355,172 | |
 | SRAM in all | 416,220 | 475,136, with 58,916 free (the build keeps 8,192 spare) |
 
+Since then the RAM code has grown to 68,520 bytes (the voices and the second core's jobs), and with LFO
+KEY, the last layer's clear and the clock's song position the image reached 580,988 of the 581,564.
+`boot_pack = true` (fm1.toml) stores the RAM code and `.data` LZMA-packed, 68,960 bytes as 34,444,
+unpacked by the boot: the image is 546,472, RAM unchanged.
+
 `app/fm1.toml` sets `ram_layout = "packed"`: RAM code, `.data`/`.bss` and the pool share one
 budget. fm1-base's default map gives the pool a fixed 336 KB, which h1 overflows. `app/app.h`
 also cuts fm1-base's own canvas to a 48-row strip (23 KB, down from 69 KB), since h1 draws with

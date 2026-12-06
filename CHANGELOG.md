@@ -45,6 +45,9 @@ seconds it still asks `TAP REC: CLEAR ALL`. Without LAYERS, the lot, as before.
 **The LFO page** draws its LFO right of the title: a cycle of SHAPE, as tall as DEPTH, and a dot riding it where
 the LFO is now, at its RATE.
 
+**Room in the flash**: the code that runs from RAM is stored packed and unpacked at start (fm1-base's
+boot_pack), giving back about 34 KB of the app's flash, which was nearly full.
+
 **Velocity from the keys** (#82, #47)
 - KEY VEL on the PLAY page has a new first setting, **TOUCH**, and starts on it: the FM-1's own keys play as hard
   as they are pressed, read from the keys with no change to the hardware (fm1-base's lib/touch). The top row's
