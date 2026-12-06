@@ -176,6 +176,11 @@ static void bonk_render(Voice *v, const Blk *b, f32 *out, int n)
         out[i] = x;
     }
     v->s[4] = at; v->s[5] = an; v->s[6] = am; v->s[7] = sw; v->s[9] = ph; v->s[11] = fb; v->s[12] = hold; v->s[13] = hc;
+    if (v->u[1] > 1400u && at * tone < 1e-4f && an * nlev < 1e-4f && am * mlev < 1e-4f) {   /* (the hit has died: the envelope would keep it rendering silence for as long as the step and the release) */
+        v->gate = 0;
+        v->stage = 4;
+        v->env = 0.0f;
+    }
 }
 
 /* ---- picture ---------------------------------------------------------------------------- */

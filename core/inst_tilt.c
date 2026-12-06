@@ -221,6 +221,11 @@ static void tilt_render(Voice *v, const Blk *b, f32 *out, int n)
     v->s[4] = at; v->s[5] = an; v->s[6] = back; v->s[7] = sw; v->s[9] = ph; v->s[10] = ph2; v->s[11] = nacc;
     v->s[12] = hold; v->s[13] = hc;
     v->q[2] = reg; v->q[3] = tick;
+    if (v->u[1] > 1400u && back <= 0.04f && at * tone < 1e-4f && an * nlev < 1e-4f) {   /* (the hit and its bounces have died: see bonk_render) */
+        v->gate = 0;
+        v->stage = 4;
+        v->env = 0.0f;
+    }
 }
 
 /* ---- picture ----------------------------------------------------------------------------
