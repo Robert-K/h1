@@ -108,6 +108,11 @@ void eng_post_note(int on, int note, int vel, int from_midi)
     post(((uint32_t)(on ? EV_NOTE_ON : EV_NOTE_OFF) << 8) | ((uint32_t)note & 127u) |
          ((uint32_t)iclamp(vel, 1, 127) << 16) | (from_midi ? 1u << 23 : 0u));
 }
+void eng_post_move(int from, int to, int vel)
+{
+    post(((uint32_t)EV_NOTE_MOVE << 8) | ((uint32_t)from & 127u) | ((uint32_t)to & 127u) << 16 |
+         (uint32_t)iclamp(vel, 1, 127) << 24);
+}
 
 /* ---- MIDI out: what is played on the keys, the arpeggiator and the sequencer, on channel 1 (or MIDI's
  * CHAN). Not what came in over MIDI (a computer that sends a note in would hear it echoed back). ------ */
@@ -326,6 +331,19 @@ static void voice_off(int note)
         }
 }
 
+static void voice_move(int from, int to)
+{
+    int i, moved = 0;
+    for (i = 0; i < NVOICE; i++)
+        if (voices[i].stage && voices[i].gate && !voices[i].seq && voices[i].note == from && PART_INST(voices[i].part) == cur_i) {
+            voices[i].note = (uint8_t)to;
+            voices[i].target = (f32)to;
+            moved = 1;
+        }
+    if (moved)
+        last_pitch = ir[cur_i].last_pitch = (f32)to;
+}
+
 static void voices_release_all(void)
 {
     int i;
@@ -503,6 +521,30 @@ static void route(int note, int on, int vel, int from_midi)
                 break;
             }
     }
+}
+
+static void route_move(int from, int to, int vel)
+{
+    int i;
+    uint32_t bit = 1u << (from & 31);
+    if ((direct[from >> 5 & 3] & bit) || st.ip[cur_i].arp[0] == 0) {
+        direct[from >> 5 & 3] &= ~bit;
+        direct[to >> 5 & 3] |= 1u << (to & 31);
+        voice_move(from, to);
+        mout(1, to, vel);
+        mout(0, from, 0);
+        if (st.ip[cur_i].arp[0] == 0)
+            return;
+    }
+    for (i = 0; i < nheld && held[i] != to; i++)
+        ;
+    if (i < nheld) {
+        route(from, 0, 0, 0);
+        return;
+    }
+    for (i = 0; i < nheld; i++)
+        if (held[i] == from)
+            held[i] = (uint8_t)to;
 }
 
 /* ---- the sequencer's clock: bars, meters, grids -------------------------------------------- */
@@ -1285,6 +1327,16 @@ static void eff_note(int note, int on, int vel, int from_midi)
     route(note, on, vel, from_midi);
 }
 
+/* (the take hears a moved note as one ending and the next beginning: it plays back with a new attack) */
+static void eff_move(int from, int to, int vel)
+{
+    if (st.seq[0] != SEQ_STEP && (loop_state == LOOP_REC || loop_state == LOOP_DUB) && !arp_recorded()) {
+        loop_record(from, 0, 0);
+        loop_record(to, 1, vel);
+    }
+    route_move(from, to, vel);
+}
+
 static uint32_t latched_midi[4];                 /* (which latched notes came in over MIDI: their note-off is not sent) */
 static void unlatch(void)
 {
@@ -1343,6 +1395,25 @@ static void live_note(int note, int on, int vel, int from_midi)
         }
     } else if (phys_down > 0)
         phys_down--;
+}
+
+static void live_move(int from, int to, int vel)
+{
+    uint32_t fb = 1u << (from & 31), tb = 1u << (to & 31);
+    if (from == to)
+        return;
+    if (hold_on()) {
+        if (!(latched[from >> 5] & fb))
+            return;
+        latched[from >> 5] &= ~fb;
+        latched_midi[from >> 5] &= ~fb;
+        if (latched[to >> 5] & tb) {
+            eff_note(from, 0, 0, 0);
+            return;
+        }
+        latched[to >> 5] |= tb;
+    }
+    eff_move(from, to, vel);
 }
 
 static void panic(int from_midi)
@@ -1412,6 +1483,7 @@ static void handle(uint32_t e)
     switch (type) {
     case EV_NOTE_ON: live_note(a & 127, 1, vel ? vel : 127, midi); break;
     case EV_NOTE_OFF: live_note(a & 127, 0, 0, midi); break;
+    case EV_NOTE_MOVE: live_move(a & 127, (int)(e >> 16 & 127u), (int)(e >> 24 & 127u)); break;
     case EV_PANIC: panic(a & 1); cue_p = 0; break;
     case EV_CUE: cue_start(a); break;
     case EV_SUSTAIN: sustain(a & 1); break;

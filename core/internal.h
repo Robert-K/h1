@@ -141,7 +141,7 @@ typedef struct H1State {
     uint32_t magic;
     uint8_t version;
     uint8_t inst;
-    int8_t octave;               /* -2..2 */
+    int8_t octave;               /* -3..3 */
     uint8_t hud;                 /* the knob strip pinned on the home screen */
     uint8_t keys[4];             /* root, scale, glide, hold */
     uint8_t glo[4];              /* tempo, swing, tune, bright */
@@ -301,7 +301,8 @@ enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_PANIC, EV_INST, EV_UNLATCH, EV_REC, EV_PL
        EV_SEQ_MODE,              /* loop <-> step: stop whichever was running */
        EV_CUE,                   /* a: one of the cues below */
        EV_SUSTAIN,               /* MIDI's sustain pedal: a = 1 down, 0 up */
-       EV_CLEAR_LAY };           /* a = 1..NLAYER: what that layer holds, and the layer */
+       EV_CLEAR_LAY,             /* a = 1..NLAYER: what that layer holds, and the layer */
+       EV_NOTE_MOVE };           /* a key held through an octave change: a = from, bits 16..22 to, 24..30 velocity */
 enum { LOOP_EMPTY, LOOP_IDLE, LOOP_ARMED, LOOP_REC, LOOP_PLAY, LOOP_DUB };
 enum { SEQ_LOOP, SEQ_STEP };
 enum { CLICK_REC, CLICK_ON, CLICK_OFF };       /* the metronome: while recording, always, never */
@@ -343,6 +344,7 @@ void eng_init(uint32_t sample_rate);
 void eng_post(int type, int a);                  /* main loop -> audio, lock-free */
 void eng_post_note(int on, int note, int vel, int from_midi);   /* a note, with its velocity (1..127) and whether it
                                                   * came in over MIDI (then it is not sent out again) */
+void eng_post_move(int from, int to, int vel);   /* a held key's note goes on sounding at another pitch, legato */
 /* MIDI out (h1_midi_out): the engine calls it from inside the render, the UI from the main loop */
 extern void (*eng_midi_fn)(uint8_t status, uint8_t d1, uint8_t d2);
 /* the loop, saved apart from the state (h1_loop): main loop */

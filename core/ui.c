@@ -20,7 +20,7 @@
  *              alone)
  *   PLAY REC   the sequencer. Loop: REC arms a take, or overdubs while it plays. Step: REC is
  *              step-write. REC held clears.
- *   OCT- OCT+  octave; both, back to the middle
+ *   OCT- OCT+  octave, three each way, keys held moving with it; both, back to the middle
  */
 #include "internal.h"
 
@@ -527,6 +527,11 @@ static APART void draw_layview(void)
     }
 }
 
+static int key_pitch(int key)
+{
+    return iclamp(scale_snap(53 + key + 12 * st.octave) + opt[OPT_TRANS] - TRANS_MID, 0, 127);
+}
+
 SMALL void h1_key(int key, int down)
 {
     if (key < 0 || key >= H1_NKEYS)
@@ -534,10 +539,9 @@ SMALL void h1_key(int key, int down)
     if ((down || !key_down[key]) && layview_key(key, down))
         return;
     if (down) {
-        int note = scale_snap(53 + key + 12 * st.octave) + opt[OPT_TRANS] - TRANS_MID;
+        int note = key_pitch(key);
         if (key_down[key])
             return;
-        note = iclamp(note, 0, 127);
         key_down[key] = 1;
         key_note[key] = (uint8_t)note;
         eng_post_note(1, note, KEYVEL[opt[OPT_KEYVEL]], 0);   /* (PLAY's KEY VEL: 127 unless set) */
@@ -658,8 +662,16 @@ static void set_inst_vol(int v)
 
 static APART void octave(int d)
 {
+    int was = st.octave, k, n, step;
     if (d == 0) st.octave = 0;
-    else st.octave = (int8_t)iclamp(st.octave + d, -2, 2);
+    else st.octave = (int8_t)iclamp(st.octave + d, -3, 3);
+    /* the highest key first going up, the lowest going down: none lands on a note another still holds */
+    step = st.octave > was ? -1 : 1;
+    for (k = step < 0 ? H1_NKEYS - 1 : 0; k >= 0 && k < H1_NKEYS; k += step)
+        if (key_down[k] && (n = key_pitch(k)) != key_note[k]) {
+            eng_post_move(key_note[k], n, KEYVEL[opt[OPT_KEYVEL]]);
+            key_note[k] = (uint8_t)n;
+        }
     toast("OCT ", st.octave, 1, 0, -1);
     if (st.octave > 0) {
         toast_s[4] = '+';
