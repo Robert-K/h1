@@ -191,6 +191,9 @@ keep their layer. While the take goes on the layer sounds as the instrument does
 its voices are a group of their own in `block()` (key: the part, with the layer above it), on their
 own LFO, envelope rates and knobs (`lay_set`). A layer no note is on any more is let go when a new one
 needs its slot. Notes with no layer (recorded before 0.2.2) follow their part as it stands, as before.
+A freed slot is taken again by the next new layer, so a slot's number says nothing of its age: `lay_born`
+counts the layers as they are made, for holding REC (`eng_last_layer`: the newest of the instrument in hand
+with notes in the loop, or the steps). It is not saved; after a load the higher slot counts as the newer.
 
 LFO SYNC is in the LFO's RATE byte: 0..100 free, `LFO_SYNC` (128) and up a note length (`lfo_div_ticks`), so a
 layer's copy of the LFO page carries it. A synced LFO's phase is `lfo_clock` over the length: the ticks the

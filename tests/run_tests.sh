@@ -104,6 +104,10 @@ ASAN_OPTIONS=detect_leaks=0 build/h1lfosync
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/lfokey.c -o build/h1lfokey -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1lfokey
+# hold REC with LAYERS: the newest layer of the instrument in hand, then the one before, CLEAR ALL still asked
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/lastlayer.c -o build/h1lastlayer -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1lastlayer
 # g_line against a distance worked out in floats at every pixel: never more than one ink level off
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/gfx.c tests/lines.c -o build/h1lines -lm

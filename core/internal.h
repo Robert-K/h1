@@ -389,6 +389,7 @@ void eng_clock_in(uint8_t status, uint32_t t);   /* main loop: a clock, start, c
 void eng_clock_source(uint32_t (*now)(void), uint32_t hz);
 void eng_clock_out(void (*fn)(uint8_t status, uint32_t frame));
 int eng_seq_has(int inst);                       /* main loop: something recorded was played on this instrument */
+int eng_last_layer(int inst);
 extern Voice voices[NVOICE];
 extern int16_t ks_line[NVOICE][2][KS_LEN];
 extern uint32_t eng_rng;

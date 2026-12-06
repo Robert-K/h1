@@ -872,11 +872,16 @@ static APART void holds(void)
         btn_fired[H1_BTN_EDIT] = 1;
         ring_show(RING_INST);
     }
-    /* hold REC: clear. With LAYERS on, first what was recorded on the instrument in hand, and held on to
-     * three seconds, the lot (as SAVE resets a step further the longer it is held). */
+    /* hold REC: clear. With LAYERS on, the newest layer of the instrument in hand (once it has none, what is
+     * left of it), and held on to three seconds, the lot (as SAVE resets a step further the longer it is held). */
     if ((btn_held & (1u << H1_BTN_REC)) && !btn_fired[H1_BTN_REC] && now - btn_ms[H1_BTN_REC] > 700u) {
+        int lay = st.seq[6] ? eng_last_layer(st.inst) : 0;
         btn_fired[H1_BTN_REC] = 1;
-        if (st.seq[6] && eng_seq_has(st.inst)) {
+        if (lay) {
+            eng_post(EV_CLEAR_LAY, lay);
+            lv_toast(lay - 1, " CLEARED");
+            btn_fired[H1_BTN_REC] = 2;
+        } else if (st.seq[6] && eng_seq_has(st.inst)) {
             eng_post(EV_CLEAR, 1 + st.inst);
             toast(insts[st.inst]->name, 0, 0, " CLEARED", -1);
             btn_fired[H1_BTN_REC] = 2;           /* (and the lot, if it stays down) */
@@ -1499,7 +1504,7 @@ static void draw_page(void)
         int nh = st.seq[6] ? 4 : 3;
         hint[0] = "HOLD SEQ: LOOP / STEP";
         hint[1] = st.seq[6] ? "SEQ + REC: LAYERS ON" : "SEQ + REC: LAYERS OFF";
-        hint[2] = st.seq[6] ? "HOLD REC: CLEAR PART, THEN ALL" : "HOLD REC: CLEAR";
+        hint[2] = st.seq[6] ? "HOLD REC: CLEAR LAYER, THEN ALL" : "HOLD REC: CLEAR";
         hint[3] = "NEW INSTRUMENT, REC: A NEW LAYER";
         for (i = 0; i < nh; i++) {
             wd[i] = g_text_w(hint[i], 8.0f) + 22.0f;

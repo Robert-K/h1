@@ -35,6 +35,10 @@ sound goes on as it was. Saved with the instrument and with each layer.
 held starts the LFO from the top. Legato notes leave it going. A layer's notes start its own LFO. The page's mark
 has a bar at the start a note sends it back to.
 
+**Hold REC takes the last layer back**: with LAYERS on, holding REC clears the newest layer of the instrument
+in hand, and each hold after the one before it (`LAYER 3 CLEARED`), the other instruments' left. Held on to three
+seconds it still asks `TAP REC: CLEAR ALL`. Without LAYERS, the lot, as before.
+
 **The LFO page** draws its LFO right of the title: a cycle of SHAPE, as tall as DEPTH, and a dot riding it where
 the LFO is now, at its RATE.
 

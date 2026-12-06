@@ -81,6 +81,7 @@ static uint32_t blkno = 16;
 static Lfo lfo_live;                             /* the LFO of the instrument in hand: one clock across instruments */
 static uint32_t lfo_rng = 0x1F0C1F0Cu;
 static int lay_was;
+static uint16_t lay_born[NLAYER], lay_births;    /* (not saved: after a load, the higher slot is the newer) */
 static f32 run_time;
 static uint32_t stamp_ctr;
 static f32 last_pitch = 60.0f;
@@ -756,6 +757,7 @@ static int layer_take(void)
     st.layer[i].part = (uint8_t)part;
     st.layer[i].open = 1;
     st.layer[i].rsv[0] = st.layer[i].rsv[1] = 0; /* (a new layer: at full, heard) */
+    lay_born[i] = ++lay_births;
     layer_snap(&st.layer[i]);
     return i + 1;
 }
@@ -2963,6 +2965,8 @@ SMALL void eng_init(uint32_t sample_rate)
     }
     for (i = 0; i < 128; i++)
         rec_part[i] = rec_lay[i] = 0;
+    for (i = 0; i < NLAYER; i++)
+        lay_born[i] = 0;
     for (i = 0; i < NLAYER; i++)                 /* (no take is going on) */
         if (st.layer[i].open) {
             layer_snap(&st.layer[i]);
@@ -3045,6 +3049,27 @@ uint32_t eng_sounding_lo(void)
     return m;
 }
 
+/* main loop: the newest layer of this instrument with notes in the loop (or the steps), 1..NLAYER, else 0 */
+int eng_last_layer(int inst)
+{
+    int i, j, best = 0, ne = nlev;
+    uint32_t used = 0;
+    if (st.seq[0] == SEQ_STEP) {
+        for (i = 0; i < NSTEP; i++)
+            for (j = 0; j < NSNOTE; j++)
+                if (st.steps[i][j] && st.step_lay[i][j])
+                    used |= 1u << ((st.step_lay[i][j] - 1) & (NLAYER - 1));
+    } else
+        for (i = 0; i < ne && i < NLEV; i++)
+            if (lev[i].lay)
+                used |= 1u << ((lev[i].lay - 1) & (NLAYER - 1));
+    for (i = 0; i < NLAYER; i++)
+        if ((used >> i & 1u) && st.layer[i].part && PART_INST(st.layer[i].part) == inst
+            && (!best || lay_born[i] >= lay_born[best - 1]))
+            best = i + 1;
+    return best;
+}
+
 /* main loop: is anything recorded that was played on this instrument (LAYERS: what holding REC would clear) */
 int eng_seq_has(int inst)
 {
@@ -3114,6 +3139,8 @@ int eng_loop_load(const uint8_t *b, uint32_t n)
     if (ne > NLEV || n < LOOP_HEAD + ne * 8u || len < 24u || len > 128u * 480u)
         return -1;
     loop_release();                              /* (what the loop it replaces held: let go) */
+    for (i = 0; i < NLAYER; i++)
+        lay_born[i] = 0;
     for (i = 0; i < ne; i++) {
         const uint8_t *e = b + LOOP_HEAD + i * 8u;
         uint32_t tick = get16(e);
