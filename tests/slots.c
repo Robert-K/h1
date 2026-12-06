@@ -3,7 +3,8 @@
  *
  *   SAVE + key   the loop and its song into that slot, only stopped; the key plays nothing; no reset however long
  *   SEL + key    a slot's loop back, playing on if the loop played; an empty one says so; SEL's tap opens KEYS
- *   lights       held, the used slots on the white keys; a tap of SAVE shows them a moment
+ *   lights       held, the used slots lit on the white keys, the empty ones glowing, no other key; a tap of
+ *                SAVE shows them a moment
  *   ENV held     the resets SAVE had */
 #include <stdio.h>
 #include <string.h>
@@ -97,6 +98,8 @@ int main(void)
     h1_button(H1_BTN_SAVE, 1);
     go(100);
     CHECK(h1_key_leds() == 1u << 4, "SAVE held: slot 3's key lit");
+    CHECK(h1_key_dim() == (1u << 0 | 1u << 2 | 1u << 6 | 1u << 7 | 1u << 9 | 1u << 11 | 1u << 12),
+          "the seven empty slots' keys glow, no other key");
     h1_key(7, 1);                                /* the fifth white key: an empty slot, stored too */
     go(30);
     CHECK(eng_voices() == 0, "a key with SAVE held plays nothing");
@@ -112,7 +115,7 @@ int main(void)
     CHECK(!strcmp(h1_toast_now(), "SAVE + KEY: STORE"), "a tap of SAVE says how to store");
     CHECK(h1_key_leds() == (1u << 4 | 1u << 7), "and lights the used slots a moment");
     go(2000);
-    CHECK(h1_key_leds() == 0u, "then not");
+    CHECK(h1_key_leds() == 0u && h1_key_dim() == (1u << H1_NKEYS) - 1u, "then not: every key glows again");
 
     /* playing: no store */
     tap(H1_BTN_PLAY);

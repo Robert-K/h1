@@ -457,6 +457,16 @@ void h1_slots(uint32_t (*used)(void), const void *(*get)(int slot, uint32_t *siz
     slot_put = put;
 }
 static int slot_hand(void) { return slot_used && (btn_held & (1u << H1_BTN_SAVE | 1u << H1_BTN_SEL)) && !lv_play; }
+static int slot_view(void) { return slot_used && !lv_play && (slot_hand() || now - slot_seen < 1500u); }
+static uint32_t slot_keys(uint32_t of)           /* slots (bit i) as their white keys */
+{
+    uint32_t m = 0;
+    int i;
+    for (i = 0; i < H1_NSLOT; i++)
+        if (of >> i & 1u)
+            m |= 1u << WHITE_KEY[i];
+    return m;
+}
 
 /* a key while SAVE or SEL is held: 1 when it was taken (a white key one of the slots, the rest kept quiet) */
 static APART int slot_key(int key, int down)
@@ -1859,14 +1869,8 @@ uint32_t h1_key_leds(void)
      * sounds, as they do while playing alone (#49). SETUP's LEDS SEQ: the sequencer has them while it runs. */
     if (layview_on())
         return layview_leds();
-    if (slot_used && (slot_hand() || now - slot_seen < 1500u)) {
-        uint32_t u = slot_used();
-        int i;
-        for (m = 0, i = 0; i < H1_NSLOT; i++)
-            if (u >> i & 1u)
-                m |= 1u << WHITE_KEY[i];
-        return m;
-    }
+    if (slot_view())
+        return slot_keys(slot_used());
     if ((page == PG_SEQ || seq.write || opt[OPT_LEDS] == 1) && eng_seq_leds(&m, page == PG_SEQ, fractf(tsec * 2.2f) < 0.6f))
         return m;
     if (opt[OPT_LEDS] == 2) {                    /* LEDS SCALE (0.4.0): the keys in the scale lit, a played one dark */
@@ -1885,6 +1889,8 @@ uint32_t h1_key_dim(void)
 {
     uint32_t m = 0, have = 0;
     int i;
+    if (slot_view())                             /* the empty slots: the keys there are, unlit */
+        return slot_keys(((1u << H1_NSLOT) - 1u) & ~slot_used());
     if (!layview_on())
         return (1u << H1_NKEYS) - 1u;
     for (i = 0; i < NLAYER; i++)

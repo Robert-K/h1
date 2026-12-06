@@ -225,7 +225,7 @@ to a DAW. Hold both again to go back. It's never kept, so the FM-1 always starts
 | hold PLAY, press OCT+ / OCT- / EDIT | SONG: OCT+ makes a part of the layers heard now (up to 16), OCT- takes the last part off, EDIT turns the song on and off. On, the loop plays one part a pass, in order, round and round |
 | hold HOME | Silence everything |
 | hold OCT − and OCT + | USB host for a keyboard, or back to the computer (a tap of both is the middle octave) |
-| SAVE + a white key | Store the loop and its song (the steps, the layers, the sequencer's settings) in one of eight slots, the first eight white keys: `SAVED 3`. Only while the sequencer is stopped (`STOP TO SAVE`): storing stalls the sound for a moment. Holding SAVE lights the slots that hold something; a tap shows them a moment. Everything else saves by itself |
+| SAVE + a white key | Store the loop and its song (the steps, the layers, the sequencer's settings) in one of eight slots, the first eight white keys: `SAVED 3`. Only while the sequencer is stopped (`STOP TO SAVE`): storing stalls the sound for a moment. Holding SAVE shows the eight slots on their keys, the ones that hold something lit and the empty ones glowing, the other keys dark; a tap shows them a moment. Everything else saves by itself |
 | SEL + a white key | Load that slot's loop and song in place of what is there (`LOADED 3`, or `SLOT 3 EMPTY`). Playing, it plays on. Holding SEL lights the used slots too |
 | hold ENV | Reset the algorithm in hand: its four knobs go back to how they came |
 | hold ENV for two seconds | Reset this instrument: every algorithm's knobs, and its FX, ENV, LFO and ARP pages |

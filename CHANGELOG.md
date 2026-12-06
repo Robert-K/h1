@@ -47,7 +47,7 @@ the LFO is now, at its RATE.
 
 **Loop slots**: eight places for a loop and its song (the steps, the layers, SONG's parts, the sequencer's
 settings), on the first eight white keys. SAVE + a key stores, stopped only (`SAVED 3`, `STOP TO SAVE`); SEL + a key
-loads, playing on if the loop played (`LOADED 3`, `SLOT 3 EMPTY`). Holding SAVE or SEL lights the used slots.
+loads, playing on if the loop played (`LOADED 3`, `SLOT 3 EMPTY`). Holding SAVE or SEL shows the slots on their keys: used ones lit, empty ones glowing, the rest dark.
 - The resets move from SAVE to **ENV** (hold: the algorithm, two seconds the instrument, four everything).
 - A tap of SAVE no longer saves at once: everything saves by itself. It lights the used slots and says how to store.
 - SEL and ENV open their pages as they come up, as LFO, GLO and SEQ do.
