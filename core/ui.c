@@ -1691,6 +1691,22 @@ uint32_t h1_key_leds(void)
     return eng_sounding_lo();
 }
 
+uint32_t h1_key_dim(void)
+{
+    uint32_t m = 0, have = 0;
+    int i;
+    if (!layview_on())
+        return (1u << H1_NKEYS) - 1u;
+    for (i = 0; i < NLAYER; i++)
+        if (st.layer[i].part)
+            have |= 1u << i;
+    have &= ~lay_heard();
+    for (i = 0; i < NLAYER; i++)
+        if (have >> i & 1u)
+            m |= 1u << WHITE_KEY[i];
+    return m;
+}
+
 uint32_t h1_button_leds(void)
 {
     static const int8_t PAGE_BTN[PG_BUTTONS] = {H1_BTN_HOME, H1_BTN_FX, H1_BTN_SEL, H1_BTN_ENV, H1_BTN_LFO, H1_BTN_GLO, H1_BTN_ARP, H1_BTN_SEQ};

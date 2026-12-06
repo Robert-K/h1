@@ -79,6 +79,7 @@ void h1_while_drawing(void (*fn)(void));
 
 /* lights */
 uint32_t h1_key_leds(void);                      /* bit k = key k */
+uint32_t h1_key_dim(void);                       /* the unlit keys that glow */
 uint32_t h1_button_leds(void);                   /* bit b = H1_BTN_b */
 
 /* saved state: one blob. dirty() says it changed and may be written (then call saved()). */

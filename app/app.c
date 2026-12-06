@@ -492,6 +492,7 @@ void app_init(void)
     uint32_t size;
     int n;
     h1_init(44100);
+    plat_usb_audio_full(1);
     h1_while_drawing(send_some);
     h1_midi_out(midi_send);
     h1_usb_host_fn(usb_host);
@@ -522,18 +523,19 @@ void app_init(void)
     }
 }
 
+uint32_t app_gain(uint32_t m)
+{
+    int held = h1_global_volume();
+    float p = held < 0 ? (float)m * (1.0f / 4096.0f) : (float)held * 0.001f;
+    float c = (float)h1_volume_cap() * 0.001f;
+    float g = p * p * c * c;
+    return (uint32_t)(g * g * 4096.0f);
+}
+
 void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
 {
     static float gain_now;
-    int held = h1_global_volume();                          /* (the knob may be the instrument's just now) */
-    float p = (float)held * 0.001f;                         /* (held: a position, 0..1000, as h1_master was given it) */
-    /* master_q12 is already fm1-base's square of the knob's position (APP_GAIN), so a held position is squared
-     * here first: the held volume is then the one the knob gave a moment ago. (It was not, and holding made
-     * everything louder: #38.) */
-    float c = (float)h1_volume_cap() * 0.001f;              /* PLAY's MAX VOL (0.4.0): MASTER all the way up gives
-                                                             * what it gives at that place, and less below */
-    float m = (held < 0 ? (float)master_q12 * (1.0f / 4096.0f) : p * p) * c * c;
-    float gain = m * m;                                     /* and the square of that: MASTER's curve on the FM-1 */
+    float gain = (float)master_q12 * (1.0f / 4096.0f);
     uint32_t i, t0 = plat_ticks24(), us;
 #if PLAT_USB_CH >= 8
     uint32_t run = 0;
@@ -671,8 +673,12 @@ void app_frame(void)
     pf.send += US(t2 - t1);
     if (US(t1 - t0) > pf.draw_max) pf.draw_max = US(t1 - t0);
     if (US(t2 - t1) > pf.send_max) pf.send_max = US(t2 - t1);
-    plat_glow(1);
-    plat_leds(h1_button_leds(), h1_key_leds());
+    {
+        uint32_t b = h1_button_leds(), k = h1_key_leds(), play = 1u << B_PLAY, dim = ((1u << NB) - 1u) & ~b;
+        b = (b & ~play) | (b & play ? LED_PLAY_GREEN : 0u);
+        dim = (dim & ~play) | (dim & play ? LED_PLAY_GREEN : 0u);
+        plat_lights(b, k, dim, h1_key_dim() & ~k, 2);
+    }
     speak();
     /* the state's save erases flash, which stalls the sound for a moment: only when nothing is sounding. The
      * loop goes into its ring a page a frame, playing or not (ring_step). */

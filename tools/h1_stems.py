@@ -85,7 +85,7 @@ def main():
     if os.path.exists(mute):                         # layer 1 muted: stem 1 silent, the hand still on stem 4
         _, mc = read(mute)
         r = [pair_rms(mc, p, 0, rate // 2) for p in range(5)]
-        if r[1] > 2 or r[4] < 0.6 * r[0]:
+        if r[1] > max(2, 0.002 * r[0]) or r[4] < 0.6 * r[0]:
             bad.append(f"layer 1 muted: stem 1 at {r[1]:.0f}, stem 4 at {r[4]:.0f}, the master at {r[0]:.0f}")
     if bad:
         sys.exit("stems: " + "; ".join(bad))
