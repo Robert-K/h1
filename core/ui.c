@@ -32,6 +32,7 @@ static const char *const O_TARGET[] = {"PITCH", "K1", "K2", "K3", "K4", "LEVEL",
 static const char *const O_LDIV[LFO_NDIV] = {"8 BARS", "4 BARS", "2 BARS", "1 BAR", "1/2", "1/4.", "1/2T", "1/4",
                                              "1/8.", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
 static const ParamDef P_LDIV = {"RATE", PK_INT, LFO_SYNC + LFO_NDIV - 1, LFO_SYNC, 0, 0};
+static const ParamDef P_LKEY = {"RATE", PK_PCT, LFO_KEY + 100, LFO_KEY, 0, 0};
 static const char *const O_TIME[] = {"", "1/32", "1/16", "1/8T", "1/8", "3/16", "1/4", "3/8", "1/2"};
 static const char *const O_ROOT[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const O_SCALE[] = {"CHROM", "MAJOR", "MINOR", "PENTA", "MPENT", "BLUES", "DORIAN", "WHOLE"};
@@ -88,7 +89,7 @@ const ParamDef *page_param(int pg, int i)
     if (pg == PG_SEQ && i == 3 && st.seq[0] == SEQ_STEP)
         return &P_GRID;
     if (pg == PG_LFO && i == 1 && st.ip[st.inst].lfo[1] >= LFO_SYNC)
-        return &P_LDIV;
+        return st.ip[st.inst].lfo[1] >= LFO_KEY ? &P_LKEY : &P_LDIV;
     return &pages[pg].p[i];
 }
 
@@ -233,6 +234,10 @@ static APART void value_text(int pg, int i, char *out)
         SeqInfo si;                              /* a pattern holds 64 steps: long bars of small steps get fewer bars */
         eng_seq_info(&si);
         put_i(out, si.bars);
+        return;
+    }
+    if (pg == PG_LFO && i == 1 && v >= (int)LFO_KEY) {
+        put_i(out, v - (int)LFO_KEY);
         return;
     }
     if (pg == PG_LFO && i == 1 && v >= (int)LFO_SYNC) {
@@ -829,19 +834,21 @@ void h1_toast(const char *text)
     toast_pips = -1;
 }
 
-/* hold LFO: SYNC and back, RATE to what is nearest in speed at the tempo, so the sound goes on as it was */
+/* hold LFO: FREE, SYNC, KEY and round, RATE to what is nearest in speed at the tempo, so the sound goes on as it was */
 static f32 ratio(f32 a, f32 b) { return a > b ? a / b : b / a; }
 static APART void lfo_sync_flip(void)
 {
     uint8_t *r = &st.ip[st.inst].lfo[1];
     f32 tick_hz = (f32)st.glo[0] * (96.0f / 60.0f), hz, best = 1e9f;
     int i, pick = 0;
-    if (*r >= LFO_SYNC) {
+    if (*r >= LFO_KEY)
+        pick = *r - (int)LFO_KEY;
+    else if (*r >= LFO_SYNC) {
         hz = tick_hz / (f32)lfo_div_ticks(*r - (int)LFO_SYNC);
         for (i = 0; i <= 100; i++)
             if (ratio(0.05f * exp2fx((f32)i * 0.09f), hz) < best) {
                 best = ratio(0.05f * exp2fx((f32)i * 0.09f), hz);
-                pick = i;
+                pick = i + (int)LFO_KEY;
             }
     } else {
         hz = 0.05f * exp2fx((f32)*r * 0.09f);
@@ -852,7 +859,7 @@ static APART void lfo_sync_flip(void)
             }
     }
     *r = (uint8_t)pick;
-    toast(pick >= (int)LFO_SYNC ? "LFO SYNC" : "LFO FREE", 0, 0, 0, -1);
+    toast(pick >= (int)LFO_KEY ? "LFO KEY" : pick >= (int)LFO_SYNC ? "LFO SYNC" : "LFO FREE", 0, 0, 0, -1);
     mark_dirty();
 }
 
@@ -1412,7 +1419,7 @@ static void draw_seq_mark(void)
 }
 
 /* The LFO page's mark, right of its title: a cycle of the shape, as tall as DEPTH lets it be (a faint full one
- * behind), and a dot riding it where the LFO is now. STEP and DRIFT are random, and move on once a cycle: theirs
+ * behind), and a dot riding it where the LFO is now (with KEY, a bar at the start a note sends it back to). STEP and DRIFT are random, and move on once a cycle: theirs
  * is four cycles of what the LFO did, written in as the dot sweeps on. */
 #define LFO_PTS 33
 static void draw_lfo_mark(f32 x, f32 y, f32 a)
@@ -1463,6 +1470,8 @@ static void draw_lfo_mark(f32 x, f32 y, f32 a)
         }
         g_poly(xy, n, 0, pass ? 1.6f : 1.0f, a * (pass ? 1.0f : 0.18f));
     }
+    if (l[1] >= LFO_KEY)
+        g_rect(x - 0.6f, y - hh - 2.0f, 1.2f, 2.0f * hh + 4.0f, a * 0.6f);
     g_disc(x + ph * w, y - cur * hh * s, 2.6f, a);
 }
 
@@ -1479,7 +1488,7 @@ static void draw_page(void)
         if (page == PG_GLO)
             put_s(put_s(buf, "HOLD GLO: "), O_CLICK[st.seq[5] < 3 ? st.seq[5] : 0]);
         else
-            put_s(buf, st.ip[st.inst].lfo[1] >= LFO_SYNC ? "HOLD LFO: SYNC" : "HOLD LFO: FREE");
+            put_s(buf, st.ip[st.inst].lfo[1] >= LFO_KEY ? "HOLD LFO: KEY" : st.ip[st.inst].lfo[1] >= LFO_SYNC ? "HOLD LFO: SYNC" : "HOLD LFO: FREE");
         g_text(13.0f, 43.0f, buf, 8.0f, 1.0f, 0.5f * intro, 0);
     }
     if (page == PG_SEQ) {

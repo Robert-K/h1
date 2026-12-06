@@ -226,6 +226,23 @@ void eng_load(int pct)
 }
 int eng_vcap(void) { return vcap; }
 static int voice_key(const Voice *v);
+
+/* LFO KEY: a note that starts with no other of its instrument (or its closed layer) held starts the LFO again */
+static void lfo_key(const Voice *v)
+{
+    int i, k = voice_key(v), inst = PART_INST(v->part);
+    Lfo *lf;
+    if ((k >> 8 ? st.layer[(v->lay - 1) & (NLAYER - 1)].lfo[1] : st.ip[inst].lfo[1]) < LFO_KEY)
+        return;
+    for (i = 0; i < NVOICE; i++)
+        if (&voices[i] != v && voices[i].stage && voices[i].gate
+            && (k >> 8 ? voice_key(&voices[i]) == k : !(voice_key(&voices[i]) >> 8) && PART_INST(voices[i].part) == inst))
+            return;
+    lf = k >> 8 ? &lrun[(v->lay - 1) & (NLAYER - 1)].lf : inst == cur_i ? &lfo_live : &ir[inst].lf;
+    lf->ph = 0.0f;
+    lf->sh = rng_s(&lfo_rng);
+}
+
 static void voice_on_part(int note, int part, int seq, int lay, int vel)
 {
     Voice *v = 0;
@@ -310,6 +327,7 @@ static void voice_on_part(int note, int part, int seq, int lay, int vel)
     /* (a closed layer's note starts on the layer's own settings, as it then sounds: an instrument that reads
      * its knobs at the note, as TILT's BOUNCE does, would take the hand's otherwise, #52) */
     b = voice_key(v) >> 8 ? lay_set(part, lay) : part_set(part);
+    lfo_key(v);
     insts[inst]->note(v, b);
     v->serial++;
     if (inst == cur_i) {
@@ -2100,14 +2118,14 @@ static void mod_run(Mod *m, const uint8_t *lfo_p, const uint8_t *env_p, Lfo *lf,
 {
     f32 dt = (f32)CTRL * ISR, brate = SR / (f32)CTRL, lfo, depth, f;
     int target;
-    if (lfo_p[1] >= LFO_SYNC) {                  /* (the step where its cycle starts again, as free) */
+    if (LFO_IS_SYNC(lfo_p[1])) {                 /* (the step where its cycle starts again, as free) */
         f32 per = (f32)lfo_div_ticks(lfo_p[1] - (int)LFO_SYNC), ph = fractf(lfo_clock / per);
         if (ph < lf->ph)
             lf->sh = rng_s(rng);
         lf->ph = ph;
         lf->drift += (lf->sh - lf->drift) * minf(1.0f, lfo_dticks / per * 3.0f);
     } else {
-        f = 0.05f * exp2fx((f32)lfo_p[1] * 0.09f);
+        f = 0.05f * exp2fx((f32)(lfo_p[1] >= LFO_KEY ? lfo_p[1] - LFO_KEY : lfo_p[1]) * 0.09f);
         lf->ph += f * dt;
         if (lf->ph >= 1.0f) {
             lf->ph -= (f32)ifloor(lf->ph);

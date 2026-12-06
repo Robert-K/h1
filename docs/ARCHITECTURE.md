@@ -196,6 +196,8 @@ LFO SYNC is in the LFO's RATE byte: 0..100 free, `LFO_SYNC` (128) and up a note 
 layer's copy of the LFO page carries it. A synced LFO's phase is `lfo_clock` over the length: the ticks the
 sequencer moves (the tempo's, or MIDI clock's), set to the loop's place as the sequencer starts and wrapping at 72
 bars, a whole number of every length's cycles. STEP and DRIFT move on as the phase comes round, as free.
+LFO KEY is `LFO_KEY` (150) and up, RATE 0..100 above it. `lfo_key()` in `voice_on_part` sets the phase to 0
+when a note starts with no other voice held on its instrument (or on its closed layer, whose own LFO it resets).
 
 Every note carries a velocity: the panel's keys KEY VEL's (127 unless set), or with KEY VEL on TOUCH what
 the port read from the key (`h1_key_vel`: on the device fm1-base's lib/touch, which app.c turns on only

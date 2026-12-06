@@ -100,6 +100,10 @@ ASAN_OPTIONS=detect_leaks=0 build/h1free
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/lfosync.c -o build/h1lfosync -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1lfosync
+# LFO KEY: hold LFO round to it, a note starts the LFO from the top, legato ones leave it, saved
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/lfokey.c -o build/h1lfokey -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1lfokey
 # g_line against a distance worked out in floats at every pixel: never more than one ink level off
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/gfx.c tests/lines.c -o build/h1lines -lm

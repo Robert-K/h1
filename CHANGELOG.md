@@ -31,6 +31,10 @@ starts on TOUCH.
 outside clock's, from the top as the loop or the pattern starts. Switching takes RATE to the nearest speed, so the
 sound goes on as it was. Saved with the instrument and with each layer.
 
+**LFO KEY** (hold LFO again, after SYNC): RATE in Hz as FREE, and each note played with none of the instrument's
+held starts the LFO from the top. Legato notes leave it going. A layer's notes start its own LFO. The page's mark
+has a bar at the start a note sends it back to.
+
 **The LFO page** draws its LFO right of the title: a cycle of SHAPE, as tall as DEPTH, and a dot riding it where
 the LFO is now, at its RATE.
 

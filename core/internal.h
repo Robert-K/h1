@@ -327,6 +327,9 @@ void eng_seq_info(SeqInfo *si);
 /* LFO SYNC: the LFO's RATE byte from LFO_SYNC up is a note length (lfo_div_ticks), its phase the tempo's */
 #define LFO_SYNC 128u
 #define LFO_NDIV 15
+/* LFO KEY: LFO_KEY up is RATE 0..100 as free, the phase back to the start as a note starts with none held */
+#define LFO_KEY 150u
+#define LFO_IS_SYNC(r) ((r) >= LFO_SYNC && (r) < LFO_KEY)
 int lfo_div_ticks(int div);
 #define BARS_FREE 8                              /* SEQ's BARS past 128: a take as long as it is played */
 int seq_bar_ticks(void);                         /* 96 ticks to the quarter note */

@@ -1,6 +1,6 @@
 /* LFO SYNC, on the core alone. Run by tests/run_tests.sh.
  *
- *   hold LFO     SYNC and back, RATE to the note length nearest in speed at the tempo, and back to about the speed
+ *   hold LFO     SYNC, KEY and FREE, RATE to the note length nearest in speed at the tempo, and back to about the speed
  *   the phase    from the top as the sequencer starts, a cycle a note length at the tempo, and twice as long at
  *                half the tempo; going on at the tempo when stopped
  *   saved        with the state */
@@ -98,8 +98,13 @@ int main(void)
     go(800);
     h1_button(H1_BTN_LFO, 0);
     go(100);
-    CHECK(*rate == 59, "FREE again: RATE about 2 Hz, the speed of 1/4 at 120");
-    if (*rate != 59) printf("  RATE %d\n", *rate);
+    CHECK(*rate == LFO_KEY + 59, "KEY next: RATE about 2 Hz, the speed of 1/4 at 120");
+    if (*rate != LFO_KEY + 59) printf("  RATE %d\n", *rate);
+    h1_button(H1_BTN_LFO, 1);
+    go(800);
+    h1_button(H1_BTN_LFO, 0);
+    go(100);
+    CHECK(*rate == 59, "and FREE again at that speed");
     CHECK(h1_page() == PG_LFO, "and the page stays");
 
     printf("lfosync: %d checks, %d failed\n", checks, fails);
