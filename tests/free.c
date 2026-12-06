@@ -252,6 +252,32 @@ int main(void)
     clear();
     st.glo[0] = 120;
 
+    /* ---- SNAP 1/8: a note just short of the line goes onto it, so to the loop's start, and the loop keeps it ---- */
+    tap(H1_BTN_PLAY);
+    go(200);
+    clear();
+    st.seq[3] = 2;
+    tap(H1_BTN_REC);
+    note(0, 100);
+    go(BAR * 2 - 100 - 110);                     /* 1.945 bars: 747 ticks, to the eighth at 768 */
+    note(6, 40);
+    tap(H1_BTN_REC);                             /* 1.975 bars (REC on its way up), short of the line */
+    go(BAR / 4);
+    CHECK(loop_ticks() == 2u * 384u, "a 2-bar loop");
+    at = on_at(NT(6), &n);
+    CHECK(at == 0 && n == 2, "the note snapped onto the line: at the loop's start, not past its end");
+    if (at != 0) printf("  at %d of %u\n", at, loop_ticks());
+    {
+        uint32_t size;
+        static uint8_t blob[H1_LOOP_MAX];
+        const void *s = h1_loop(&size);
+        memcpy(blob, s, size);
+        CHECK(h1_loop_load(blob, size) == 0 && on_at(NT(6), &n) == 0 && n == 2, "and kept by a save and a load");
+    }
+    st.seq[3] = 0;
+    tap(H1_BTN_PLAY);
+    go(200);
+
     /* ---- saved ---- */
     {
         uint32_t size;

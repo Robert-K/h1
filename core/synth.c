@@ -1172,7 +1172,7 @@ static f32 free_cap(void)
     int bt = seq_bar_ticks();
     return (f32)(imin(128, 65535 / bt - 1) * bt);
 }
-static void free_wrap(f32 len)                   /* the events at len and on, len earlier, each into its place */
+static void lev_wrap(f32 len)                    /* the events at len and on, len earlier, each into its place */
 {
     int i, j;
     for (j = 0; j < nlev && (f32)lev[j].tick < len; j++)
@@ -1184,6 +1184,11 @@ static void free_wrap(f32 len)                   /* the events at len and on, le
             lev[i] = lev[i - 1];
         lev[i] = e;
     }
+}
+static void free_wrap(f32 len)
+{
+    int i;
+    lev_wrap(len);
     loop_len = len;
     loop_pos -= len;
     for (i = 0; i < 128; i++)                    /* (keys still down: their notes end here) */
@@ -1202,9 +1207,10 @@ static void free_end(void)
 {
     f32 bt = (f32)seq_bar_ticks(), len = (f32)imax(1, ifloor(loop_pos / bt + 0.5f)) * bt;
     free_take = 0;
-    if (loop_pos < len)
+    if (loop_pos < len) {
+        lev_wrap(len);                           /* (SNAP put a note just short of the line onto it: the start's) */
         loop_len = len;
-    else
+    } else
         free_wrap(len);
 }
 
