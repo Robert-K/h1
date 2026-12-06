@@ -96,6 +96,10 @@ ASAN_OPTIONS=detect_leaks=0 build/h1clock
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/free.c -o build/h1free -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1free
+# LFO SYNC: hold LFO, the phase on the tempo, saved
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/lfosync.c -o build/h1lfosync -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1lfosync
 # g_line against a distance worked out in floats at every pixel: never more than one ink level off
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/gfx.c tests/lines.c -o build/h1lines -lm

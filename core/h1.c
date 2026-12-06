@@ -171,7 +171,10 @@ SMALL static void song_tidy(void)
         for (j = 0; j < 4; j++) {
             if (l->knob[j] > 100) l->knob[j] = 100;
             if (l->env[j] > 100) l->env[j] = 100;
-            l->lfo[j] = (uint8_t)iclamp(l->lfo[j], page_param(PG_LFO, j)->min, page_param(PG_LFO, j)->max);
+            if (j == 1)                          /* RATE: free 0..100, or SYNC's note lengths */
+                l->lfo[1] = (uint8_t)(l->lfo[1] >= LFO_SYNC ? imin(l->lfo[1], LFO_SYNC + LFO_NDIV - 1) : imin(l->lfo[1], 100));
+            else
+                l->lfo[j] = (uint8_t)iclamp(l->lfo[j], page_param(PG_LFO, j)->min, page_param(PG_LFO, j)->max);
         }
     }
     songp.on &= 1;                               /* SONG's parts */

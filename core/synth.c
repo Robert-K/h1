@@ -88,6 +88,16 @@ static volatile uint32_t note_count, hand_count;
 static volatile f32 hand_pitch;
 static volatile f32 level_out;
 static volatile f32 lfo_out, lfo_raw;
+static f32 lfo_clock, lfo_dticks;                /* LFO SYNC: ticks since the sequencer started, and this block's */
+static int lfo_run_was;
+
+/* longest first: 8 bars down to a bar (METER's), then 1/2 1/4. 1/2T 1/4 1/8. 1/4T 1/8 1/8T 1/16 1/16T 1/32 */
+int lfo_div_ticks(int div)
+{
+    static const uint8_t T[LFO_NDIV - 4] = {192, 144, 128, 96, 72, 64, 48, 32, 24, 16, 12};
+    div = iclamp(div, 0, LFO_NDIV - 1);
+    return div < 4 ? (8 >> div) * seq_bar_ticks() : T[div - 4];
+}
 static volatile f32 beat_out;
 
 static f32 scope[SCOPE_N];
@@ -2090,13 +2100,21 @@ static void mod_run(Mod *m, const uint8_t *lfo_p, const uint8_t *env_p, Lfo *lf,
 {
     f32 dt = (f32)CTRL * ISR, brate = SR / (f32)CTRL, lfo, depth, f;
     int target;
-    f = 0.05f * exp2fx((f32)lfo_p[1] * 0.09f);
-    lf->ph += f * dt;
-    if (lf->ph >= 1.0f) {
-        lf->ph -= (f32)ifloor(lf->ph);
-        lf->sh = rng_s(rng);
+    if (lfo_p[1] >= LFO_SYNC) {                  /* (the step where its cycle starts again, as free) */
+        f32 per = (f32)lfo_div_ticks(lfo_p[1] - (int)LFO_SYNC), ph = fractf(lfo_clock / per);
+        if (ph < lf->ph)
+            lf->sh = rng_s(rng);
+        lf->ph = ph;
+        lf->drift += (lf->sh - lf->drift) * minf(1.0f, lfo_dticks / per * 3.0f);
+    } else {
+        f = 0.05f * exp2fx((f32)lfo_p[1] * 0.09f);
+        lf->ph += f * dt;
+        if (lf->ph >= 1.0f) {
+            lf->ph -= (f32)ifloor(lf->ph);
+            lf->sh = rng_s(rng);
+        }
+        lf->drift += (lf->sh - lf->drift) * minf(1.0f, f * dt * 3.0f);
     }
-    lf->drift += (lf->sh - lf->drift) * minf(1.0f, f * dt * 3.0f);
     switch (lfo_p[0]) {
     case 1: lfo = 4.0f * absf(lf->ph - 0.5f) - 1.0f; break;
     case 2: lfo = 1.0f - 2.0f * lf->ph; break;
@@ -2526,6 +2544,16 @@ static void block(f32 *L, f32 *R)
         arp_tick(ip, dticks);
     }
     clock_send(dticks);
+    if (seq_running() && !lfo_run_was)          /* LFO SYNC: from the top as the sequencer starts */
+        lfo_clock = st.seq[0] == SEQ_STEP ? 0.0f : loop_pos;
+    else {
+        f32 wrap = (f32)(72 * seq_bar_ticks());  /* (a whole number of every note length's cycles) */
+        lfo_clock += dticks;
+        if (lfo_clock >= wrap)
+            lfo_clock -= wrap;
+    }
+    lfo_run_was = seq_running();
+    lfo_dticks = dticks;
 
     kg = st.keys[2] ? onepole_k(0.004f * exp2fx((f32)st.keys[2] * 0.08f), SR / (f32)CTRL) : 1.0f;
     lay_hush_set();

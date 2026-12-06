@@ -192,6 +192,11 @@ its voices are a group of their own in `block()` (key: the part, with the layer 
 own LFO, envelope rates and knobs (`lay_set`). A layer no note is on any more is let go when a new one
 needs its slot. Notes with no layer (recorded before 0.2.2) follow their part as it stands, as before.
 
+LFO SYNC is in the LFO's RATE byte: 0..100 free, `LFO_SYNC` (128) and up a note length (`lfo_div_ticks`), so a
+layer's copy of the LFO page carries it. A synced LFO's phase is `lfo_clock` over the length: the ticks the
+sequencer moves (the tempo's, or MIDI clock's), set to the loop's place as the sequencer starts and wrapping at 72
+bars, a whole number of every length's cycles. STEP and DRIFT move on as the phase comes round, as free.
+
 Every note carries a velocity: the panel's keys KEY VEL's (127 unless set), or with KEY VEL on TOUCH what
 the port read from the key (`h1_key_vel`: on the device fm1-base's lib/touch, which app.c turns on only
 then, `h1_key_touch`), MIDI what it was sent with. A voice turns it into

@@ -324,6 +324,10 @@ typedef struct SeqInfo {
     int free_bars;               /* a FREE take not yet closed: its bars so far (loop_pos: in the last), else 0 */
 } SeqInfo;
 void eng_seq_info(SeqInfo *si);
+/* LFO SYNC: the LFO's RATE byte from LFO_SYNC up is a note length (lfo_div_ticks), its phase the tempo's */
+#define LFO_SYNC 128u
+#define LFO_NDIV 15
+int lfo_div_ticks(int div);
 #define BARS_FREE 8                              /* SEQ's BARS past 128: a take as long as it is played */
 int seq_bar_ticks(void);                         /* 96 ticks to the quarter note */
 int seq_grid_ticks(void);

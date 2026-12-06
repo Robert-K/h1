@@ -27,6 +27,10 @@ starts on TOUCH.
   loop: shorter, it repeats over it (2 bars four times over 8); longer, the loop repeats under it (8 bars over
   a 4-bar loop).
 
+**LFO SYNC** (hold LFO): RATE as a note length, 8 bars down to 1/32 with dotted and triplets, at the tempo or an
+outside clock's, from the top as the loop or the pattern starts. Switching takes RATE to the nearest speed, so the
+sound goes on as it was. Saved with the instrument and with each layer.
+
 **The LFO page** draws its LFO right of the title: a cycle of SHAPE, as tall as DEPTH, and a dot riding it where
 the LFO is now, at its RATE.
 

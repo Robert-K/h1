@@ -29,6 +29,9 @@ static const char *const O_ARPMODE[] = {"OFF", "UP", "DOWN", "UPDN", "RAND", "OR
 static const char *const O_RATE[] = {"1/4", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
 static const char *const O_SHAPE[] = {"SINE", "TRI", "RAMP", "SQR", "STEP", "DRIFT"};
 static const char *const O_TARGET[] = {"PITCH", "K1", "K2", "K3", "K4", "LEVEL", "PAN"};
+static const char *const O_LDIV[LFO_NDIV] = {"8 BARS", "4 BARS", "2 BARS", "1 BAR", "1/2", "1/4.", "1/2T", "1/4",
+                                             "1/8.", "1/4T", "1/8", "1/8T", "1/16", "1/16T", "1/32"};
+static const ParamDef P_LDIV = {"RATE", PK_INT, LFO_SYNC + LFO_NDIV - 1, LFO_SYNC, 0, 0};
 static const char *const O_TIME[] = {"", "1/32", "1/16", "1/8T", "1/8", "3/16", "1/4", "3/8", "1/2"};
 static const char *const O_ROOT[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const O_SCALE[] = {"CHROM", "MAJOR", "MINOR", "PENTA", "MPENT", "BLUES", "DORIAN", "WHOLE"};
@@ -84,6 +87,8 @@ const ParamDef *page_param(int pg, int i)
 {
     if (pg == PG_SEQ && i == 3 && st.seq[0] == SEQ_STEP)
         return &P_GRID;
+    if (pg == PG_LFO && i == 1 && st.ip[st.inst].lfo[1] >= LFO_SYNC)
+        return &P_LDIV;
     return &pages[pg].p[i];
 }
 
@@ -228,6 +233,10 @@ static APART void value_text(int pg, int i, char *out)
         SeqInfo si;                              /* a pattern holds 64 steps: long bars of small steps get fewer bars */
         eng_seq_info(&si);
         put_i(out, si.bars);
+        return;
+    }
+    if (pg == PG_LFO && i == 1 && v >= (int)LFO_SYNC) {
+        put_s(out, O_LDIV[imin(v - (int)LFO_SYNC, LFO_NDIV - 1)]);
         return;
     }
     if (p->kind == PK_ENUM) {
@@ -705,6 +714,8 @@ SMALL void h1_button(int btn, int down)
             eng_post(EV_REC, 0);
         if (btn == H1_BTN_GLO)
             open_page(PG_GLO);
+        if (btn == H1_BTN_LFO)
+            open_page(PG_LFO);
         if (btn == H1_BTN_SEQ)
             open_page(PG_SEQ);
         if (btn == H1_BTN_HOME) {
@@ -765,7 +776,6 @@ SMALL void h1_button(int btn, int down)
     case H1_BTN_FX: open_page(PG_FX); break;
     case H1_BTN_SEL: open_page(PG_KEYS); break;
     case H1_BTN_ENV: open_page(PG_ENV); break;
-    case H1_BTN_LFO: open_page(PG_LFO); break;
     case H1_BTN_ARP: open_page(PG_ARP); break;
     case H1_BTN_PLAY:
         lv_used = 0;
@@ -819,6 +829,33 @@ void h1_toast(const char *text)
     toast_pips = -1;
 }
 
+/* hold LFO: SYNC and back, RATE to what is nearest in speed at the tempo, so the sound goes on as it was */
+static f32 ratio(f32 a, f32 b) { return a > b ? a / b : b / a; }
+static APART void lfo_sync_flip(void)
+{
+    uint8_t *r = &st.ip[st.inst].lfo[1];
+    f32 tick_hz = (f32)st.glo[0] * (96.0f / 60.0f), hz, best = 1e9f;
+    int i, pick = 0;
+    if (*r >= LFO_SYNC) {
+        hz = tick_hz / (f32)lfo_div_ticks(*r - (int)LFO_SYNC);
+        for (i = 0; i <= 100; i++)
+            if (ratio(0.05f * exp2fx((f32)i * 0.09f), hz) < best) {
+                best = ratio(0.05f * exp2fx((f32)i * 0.09f), hz);
+                pick = i;
+            }
+    } else {
+        hz = 0.05f * exp2fx((f32)*r * 0.09f);
+        for (i = 0; i < LFO_NDIV; i++)
+            if (ratio(tick_hz / (f32)lfo_div_ticks(i), hz) < best) {
+                best = ratio(tick_hz / (f32)lfo_div_ticks(i), hz);
+                pick = i + (int)LFO_SYNC;
+            }
+    }
+    *r = (uint8_t)pick;
+    toast(pick >= (int)LFO_SYNC ? "LFO SYNC" : "LFO FREE", 0, 0, 0, -1);
+    mark_dirty();
+}
+
 static APART void holds(void)
 {
     layview_hold();
@@ -857,6 +894,12 @@ static APART void holds(void)
         btn_fired[H1_BTN_SEQ] = 1;
         set_seq_mode(st.seq[0] == SEQ_STEP ? SEQ_LOOP : SEQ_STEP);
         toast(O_SEQMODE[st.seq[0]], 0, 0, 0, -1);
+    }
+    if ((btn_held & (1u << H1_BTN_LFO)) && !btn_fired[H1_BTN_LFO] && now - btn_ms[H1_BTN_LFO] > 550u) {
+        btn_fired[H1_BTN_LFO] = 1;
+        if (page != PG_LFO)
+            open_page(PG_LFO);
+        lfo_sync_flip();
     }
     if ((btn_held & (1u << H1_BTN_GLO)) && !btn_fired[H1_BTN_GLO] && now - btn_ms[H1_BTN_GLO] > 550u) {
         btn_fired[H1_BTN_GLO] = 1;
@@ -1432,8 +1475,11 @@ static void draw_page(void)
     g_text(12.0f, 14.0f, pd->title, 22.0f, 3.0f, 1.0f, 0);
     if (page == PG_LFO)
         draw_lfo_mark(24.0f + g_text_w(pd->title, 22.0f), 25.0f, intro);
-    if (page == PG_GLO) {                        /* what holding this page's button does */
-        put_s(put_s(buf, "HOLD GLO: "), O_CLICK[st.seq[5] < 3 ? st.seq[5] : 0]);
+    if (page == PG_GLO || page == PG_LFO) {      /* what holding this page's button does */
+        if (page == PG_GLO)
+            put_s(put_s(buf, "HOLD GLO: "), O_CLICK[st.seq[5] < 3 ? st.seq[5] : 0]);
+        else
+            put_s(buf, st.ip[st.inst].lfo[1] >= LFO_SYNC ? "HOLD LFO: SYNC" : "HOLD LFO: FREE");
         g_text(13.0f, 43.0f, buf, 8.0f, 1.0f, 0.5f * intro, 0);
     }
     if (page == PG_SEQ) {
