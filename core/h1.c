@@ -144,7 +144,7 @@ SMALL static void song_tidy(void)
     uint32_t n;
     int i, j;
     st.seq[0] &= 1;
-    if (st.seq[1] > 7) st.seq[1] = 1;              /* bars: 1 to 128 (0.2.2 had 1 to 8) */
+    if (st.seq[1] > BARS_FREE) st.seq[1] = 1;      /* bars: 1 to 128, FREE (0.2.2 had 1 to 8) */
     if (st.seq[3] > 2) st.seq[3] = 1;
     if (st.seq[4] > 2) st.seq[4] = 1;
     if (st.seq[5] > 2) st.seq[5] = CLICK_REC;

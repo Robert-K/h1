@@ -570,7 +570,7 @@ int seq_accent(int tick)
 }
 
 static int step_per_bar(void) { return seq_bar_ticks() / seq_grid_ticks(); }
-static int loop_bars(void) { return 1 << (st.seq[1] < 8 ? st.seq[1] : 1); }   /* 1, 2, 4 ... 128 */
+static int loop_bars(void) { return 1 << imin(st.seq[1], 7); }   /* 1, 2, 4 ... 128; FREE: steps, as many as fit */
 static int step_bars(void)
 {
     int bars = loop_bars(), pb = step_per_bar();
@@ -601,6 +601,10 @@ static uint32_t rec_open[4];                     /* notes whose note-on went in 
 static int nopen;
 
 static f32 take_len, take_left;                 /* a short take (take_fit): its length, what is left of it */
+static int free_take;                            /* a FREE first take whose length is still open */
+static int free_dub;                             /* a FREE take over a loop: the loop repeated out as it passes the end */
+static f32 free_base;                            /* that loop's length before it */
+static f32 free_first, free_stop;                /* where its first note went (-1: none yet); where REC ends it (0: not yet) */
 #define TAKE_TAG 1u                              /* LEv.rsv of a short take's notes, until it is repeated out */
 static void take_close(void);
 static void rec_forget(void)
@@ -608,10 +612,14 @@ static void rec_forget(void)
     int i;
     rec_open[0] = rec_open[1] = rec_open[2] = rec_open[3] = 0;
     nopen = 0;
-    if (take_left > 0.0f)                        /* (a short take given up: its notes stay, once, as recorded) */
+    free_take = 0;
+    if (take_left > 0.0f || free_dub)                       /* (a short take given up: its notes stay, once, as recorded) */
         for (i = 0; i < nlev; i++)
             lev[i].rsv = 0;
     take_len = take_left = 0.0f;
+    free_dub = 0;
+    free_first = -1.0f;
+    free_stop = 0.0f;
 }
 
 /* the first event at or after tick t */
@@ -913,6 +921,9 @@ static void loop_play_range(f32 a, f32 b)
     }
 }
 
+static void dub_extend(void);
+static void dub_finish(void);
+static f32 free_cap(void);
 static void loop_tick(f32 dticks)
 {
     f32 a, b;
@@ -921,6 +932,23 @@ static void loop_tick(f32 dticks)
         return;
     a = loop_pos;
     b = a + dticks;
+    if (s == LOOP_DUB && free_dub && free_stop > 0.0f && b >= free_stop) {
+        f32 over = b - free_stop;
+        loop_pos = free_stop;
+        dub_finish();
+        s = loop_state;
+        a = loop_pos;
+        b = a + over;
+    }
+    if (s == LOOP_DUB && free_dub && b >= loop_len) {
+        if (loop_len + free_base <= free_cap())
+            dub_extend();
+        else {                                   /* (as long as a loop can be: the take ends as it comes round) */
+            free_dub = 0;
+            take_len = loop_len;
+            take_left = loop_len - a;
+        }
+    }
     if (s != LOOP_REC)
         loop_play_range(a, b);
     if (s == LOOP_DUB && take_left > 0.0f && (take_left -= dticks) <= 0.0f) {
@@ -964,6 +992,8 @@ static void loop_record(int note, int on, int vel)
         }
     } else if (!kept && nlev + nopen + 1 > NLEV)
         return;
+    if (on && free_dub && free_first < 0.0f)
+        free_first = loop_pos;
     if (on) {                                    /* (its note-off goes in where it did, whatever is in hand by then) */
         part = live_part();
         lay = layers() ? layer_take() : 0;
@@ -991,7 +1021,7 @@ static void loop_record(int note, int on, int vel)
     e->part = (uint8_t)part;
     e->lay = (uint8_t)lay;
     e->vel = (uint8_t)(on ? iclamp(vel, 1, 127) : 0);
-    e->rsv = take_left > 0.0f ? TAKE_TAG : 0u;
+    e->rsv = take_left > 0.0f || free_dub ? TAKE_TAG : 0u;
     if (on) {
         rec_open[note >> 5] |= 1u << (note & 31);
         nopen++;
@@ -1028,6 +1058,13 @@ static void take_fit(void)                       /* at a take's start over a loo
 {
     f32 want = (f32)(loop_bars() * seq_bar_ticks()), r;
     take_len = take_left = 0.0f;
+    if (st.seq[1] == BARS_FREE) {
+        free_dub = nlev && !songp.on;
+        free_base = loop_len;
+        free_first = -1.0f;
+        free_stop = 0.0f;
+        return;
+    }
     if (!layers() || !nlev || want == loop_len)
         return;
     r = want > loop_len ? want / loop_len : loop_len / want;
@@ -1087,8 +1124,151 @@ static void arp_take(int note, int on, int vel)
         loop_record(note, on, vel);
 }
 
+/* ---- a FREE take (BARS FREE): the first take of a loop runs on until REC, and the loop is the nearest
+ * whole number of bars to it, one at least. Short of the bar line, the take goes on recording up to it. Past it,
+ * what was played after the line is the loop's start (the notes moved there), and the take ends at once. With
+ * no REC it ends at 128 bars, or as many as the ticks hold. */
+static f32 free_cap(void)
+{
+    int bt = seq_bar_ticks();
+    return (f32)(imin(128, 65535 / bt - 1) * bt);
+}
+static void free_wrap(f32 len)                   /* the events at len and on, len earlier, each into its place */
+{
+    int i, j;
+    for (j = 0; j < nlev && (f32)lev[j].tick < len; j++)
+        ;
+    for (; j < nlev; j++) {                      /* (a few notes: those played past the line) */
+        LEv e = lev[j];
+        e.tick = (uint16_t)((f32)e.tick - len);
+        for (i = j; i > 0 && lev[i - 1].tick > e.tick; i--)
+            lev[i] = lev[i - 1];
+        lev[i] = e;
+    }
+    loop_len = len;
+    loop_pos -= len;
+    for (i = 0; i < 128; i++)                    /* (keys still down: their notes end here) */
+        if (rec_open[i >> 5] >> (i & 31) & 1u)
+            loop_record(i, 0, 0);
+    for (i = 0; i < nlev; i++) {
+        lev[i].on &= 0x7F;
+        lev[i].rsv = 0;
+    }
+    loop_state = LOOP_PLAY;
+    rec_forget();
+    layers_close();
+    loop_gen++;
+}
+static void free_end(void)
+{
+    f32 bt = (f32)seq_bar_ticks(), len = (f32)imax(1, ifloor(loop_pos / bt + 0.5f)) * bt;
+    free_take = 0;
+    if (loop_pos < len)
+        loop_len = len;
+    else
+        free_wrap(len);
+}
+
+/* FREE over a loop: as the take comes to the loop's end the loop is repeated out by its old length (the layers
+ * under it, not the take), so the take goes on over it; REC ends it at the nearest of those ends. Ended before
+ * the first, it is an overdub like any other. */
+static void dub_extend(void)
+{
+    int n0 = nlev, i;
+    f32 from = loop_len - free_base;
+    for (i = 0; i < n0; i++)
+        if (lev[i].rsv != TAKE_TAG && (f32)lev[i].tick >= from) {
+            if (nlev + nopen + 1 > NLEV) {
+                loop_full++;
+                break;
+            }
+            lev[nlev] = lev[i];                  /* (after every event there: still in order) */
+            lev[nlev].tick = (uint16_t)((f32)lev[i].tick + free_base);
+            lev[nlev].on &= 0x7F;
+            nlev++;
+        }
+    loop_len += free_base;
+    loop_gen++;
+}
+/* the events in order of tick, a note-off before a note-on of the same tick: after a take's notes were moved */
+static void lev_sort(void)
+{
+    static const int G[] = {701, 301, 132, 57, 23, 10, 4, 1};
+    int g, i, j;
+    for (g = 0; g < 8; g++)
+        for (i = G[g]; i < nlev; i++) {
+            LEv e = lev[i];
+            int k = e.tick * 2 + (e.on & 1);
+            for (j = i; j >= G[g] && lev[j - G[g]].tick * 2 + (lev[j - G[g]].on & 1) > k; j -= G[g])
+                lev[j] = lev[j - G[g]];
+            lev[j] = e;
+        }
+}
+
+/* The take's length: from the bar its first note is in (an eighth before a bar line is that bar's), the whole
+ * bars to REC, the nearest that fits the loop: a part of it (repeated out over it) or a multiple (the loop
+ * repeated under it). */
+static f32 dub_len(f32 *start)
+{
+    f32 bt = (f32)seq_bar_ticks(), lb = free_base / bt, n, best;
+    int d, ib = (int)(lb + 0.5f);
+    *start = free_first < 0.0f ? 0.0f : (f32)ifloor((free_first + 48.0f) / bt) * bt;
+    n = maxf(0.0f, (loop_pos - *start) / bt);
+    best = (f32)imax(1, ifloor(n / lb + 0.5f)) * lb;
+    if (absf(lb - (f32)ib) < 0.01f)
+        for (d = 1; d < ib; d++)
+            if (ib % d == 0 && absf(n - (f32)d) < absf(n - best))
+                best = (f32)d;
+    return best * bt;
+}
+
+/* the end: the loop its old length or the take's multiple of it, the repeats begun past that dropped, the
+ * take's notes after its end moved to its start and all into the loop, then repeated out over it */
+static void dub_finish(void)
+{
+    f32 start, t = dub_len(&start), len = maxf(t, free_base), e = loop_pos;
+    int i, j;
+    for (i = j = 0; i < nlev; i++) {
+        LEv v = lev[i];
+        if (v.rsv == TAKE_TAG) {
+            f32 k = (f32)v.tick;
+            if (k >= start + t)
+                k -= t;
+            while (k >= len)
+                k -= len;
+            v.tick = (uint16_t)k;
+        } else if ((f32)v.tick >= len)
+            continue;
+        lev[j++] = v;
+    }
+    nlev = j;
+    lev_sort();
+    loop_len = len;
+    while (e >= len)
+        e -= len;
+    loop_pos = e;
+    free_stop = 0.0f;
+    take_len = t;
+    take_close();
+}
+
+/* REC (or a stop) in a FREE take over the loop: short of its end it records on up to it */
+static void dub_end(int now)
+{
+    f32 start, t = dub_len(&start);
+    if (!now && loop_pos < start + t) {
+        free_stop = start + t;
+        return;
+    }
+    dub_finish();
+}
+
 static void loop_stop(void)
 {
+    if (free_take)
+        free_end();
+    if (free_dub)
+        dub_end(1);
     rec_forget();
     loop_release();
     loop_state = nlev ? LOOP_IDLE : LOOP_EMPTY;
@@ -1340,7 +1520,7 @@ static void eff_note(int note, int on, int vel, int from_midi)
             rec_forget();
             loop_gen++;
         }
-        loop_len = (f32)(loop_bars() * seq_bar_ticks());
+        loop_len = st.seq[1] == BARS_FREE ? free_cap() : (f32)(loop_bars() * seq_bar_ticks());
         loop_pos = 0.0f;
         click_at = -1;
         if (free_on && free_pos < (f32)(seq_bar_ticks() - 48)) {
@@ -1348,6 +1528,7 @@ static void eff_note(int note, int on, int vel, int from_midi)
             click_at = (int)free_pos / 24;
         }
         loop_state = LOOP_REC;
+        free_take = st.seq[1] == BARS_FREE;
         arp_acc = 1e9f;
     }
     if ((loop_state == LOOP_REC || loop_state == LOOP_DUB) && !arp_recorded())
@@ -1696,9 +1877,21 @@ static void handle(uint32_t e)
             loop_state = LOOP_ARMED;
             break;
         case LOOP_ARMED: loop_state = nlev ? LOOP_IDLE : LOOP_EMPTY; break;
-        case LOOP_REC: loop_state = LOOP_PLAY; rec_forget(); layers_close(); break;
+        case LOOP_REC:
+            if (free_take) {
+                free_end();
+                break;
+            }
+            loop_state = LOOP_PLAY; rec_forget(); layers_close(); break;
         case LOOP_PLAY: loop_state = LOOP_DUB; take_fit(); break;
         default:
+            if (free_dub) {
+                if (free_stop > 0.0f)
+                    dub_finish();                /* (REC again while it records on: there and then) */
+                else
+                    dub_end(0);
+                break;
+            }
             if (take_left > 0.0f) {
                 take_close();                    /* (closed early: what it has, repeated out all the same) */
                 break;
@@ -1790,6 +1983,14 @@ void eng_seq_info(SeqInfo *si)
     si->mode = st.seq[0] == SEQ_STEP ? SEQ_STEP : SEQ_LOOP;
     si->loop_state = loop_state;
     si->loop_pos = loop_len > 0.0f ? loop_pos / loop_len : 0.0f;
+    si->free_bars = 0;
+    if (free_dub && loop_state == LOOP_DUB)
+        si->free_bars = (int)(loop_pos / (f32)seq_bar_ticks()) + 1;
+    if (free_take && loop_state == LOOP_REC) {
+        f32 bt = (f32)seq_bar_ticks(), p = loop_pos;
+        si->free_bars = (int)(p / bt) + 1;
+        si->loop_pos = (p - (f32)(si->free_bars - 1) * bt) / bt;
+    }
     si->playing = step_playing;
     si->write = step_write;
     si->per_bar = step_per_bar();
@@ -1825,12 +2026,19 @@ int eng_seq_leds(uint32_t *out, int page_open, int blink)
         int s = loop_state, ne = nlev;
         if (s != LOOP_REC && s != LOOP_PLAY && s != LOOP_DUB && !(page_open && s == LOOP_IDLE))
             return 0;
-        n = imax(1, (int)loop_len / 24);
+        n = imax(1, (int)(free_take ? (f32)seq_bar_ticks() : loop_len) / 24);
         per = (n + 15) / 16;
         for (i = 0; i < ne; i++)
             if (lev[i].on & 1)
                 m |= 1u << WHITE[imin(lev[i].tick / 24, n - 1) / per];
-        if (s != LOOP_IDLE)
+        if (free_take) {                         /* (a FREE take: the bar it is in, and where in it) */
+            int bt = seq_bar_ticks();
+            m = 0;
+            for (i = 0; i < ne; i++)
+                if ((lev[i].on & 1) && lev[i].tick / bt == (int)loop_pos / bt)
+                    m |= 1u << WHITE[imin(lev[i].tick % bt / 24, n - 1) / per];
+            at = imin((int)loop_pos % bt / 24, n - 1) / per;
+        } else if (s != LOOP_IDLE)
             at = imin((int)loop_pos / 24, n - 1) / per;
     }
     if (at >= 0)

@@ -33,7 +33,7 @@ static const char *const O_TIME[] = {"", "1/32", "1/16", "1/8T", "1/8", "3/16", 
 static const char *const O_ROOT[] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 static const char *const O_SCALE[] = {"CHROM", "MAJOR", "MINOR", "PENTA", "MPENT", "BLUES", "DORIAN", "WHOLE"};
 static const char *const O_ONOFF[] = {"OFF", "ON"};
-static const char *const O_BARS[] = {"1", "2", "4", "8", "16", "32", "64", "128"};
+static const char *const O_BARS[] = {"1", "2", "4", "8", "16", "32", "64", "128", "FREE"};
 static const char *const O_QUANT[] = {"FREE", "1/16", "1/8"};
 static const char *const O_SEQMODE[] = {"LOOP", "STEP"};
 static const char *const O_METER[] = {"4/4", "3/4", "5/4", "6/8", "7/8"};
@@ -64,7 +64,7 @@ const PageDef pages[NPAGE] = {
                 {"TUNE", PK_PCT, 100, 0, -50, 0}, {"BRIGHT", PK_PCT, 100, 20, 0, 0}}},
     {"ARP", {{"MODE", PK_ENUM, 6, 0, 0, O_ARPMODE}, {"RATE", PK_ENUM, 5, 0, 0, O_RATE},
              {"RANGE", PK_INT, 4, 1, 0, 0}, {"GATE", PK_PCT, 100, 5, 0, 0}}},
-    {"SEQ", {{"MODE", PK_ENUM, 1, 0, 0, O_SEQMODE}, {"BARS", PK_ENUM, 7, 0, 0, O_BARS},
+    {"SEQ", {{"MODE", PK_ENUM, 1, 0, 0, O_SEQMODE}, {"BARS", PK_ENUM, BARS_FREE, 0, 0, O_BARS},
              {"METER", PK_ENUM, 4, 0, 0, O_METER}, {"SNAP", PK_ENUM, 2, 0, 0, O_QUANT}}},
     /* no buttons: SELECT turns on to them from SEQ (0.3.1). Every one is off, or as before, until set. */
     {"MIDI", {{"CHAN", PK_ENUM, 16, 0, 0, O_CHAN}, {"BEND", PK_ENUM, 2, 0, 0, O_BEND},
@@ -1301,7 +1301,8 @@ static void rsquare(f32 x, f32 y, f32 sz, f32 a)
     g_rect(x, y + 1.0f, sz, sz - 2.0f, a);
 }
 
-/* The sequencer's mark, along the very bottom. Loop: a line that fills as the loop goes round.
+/* The sequencer's mark, along the very bottom. Loop: a line that fills as the loop goes round (a FREE take:
+ * as each bar goes, with the count of its bars by the REC dot).
  * Step: one notch a step, split into bars, a little taller on the beats; a step that holds notes
  * stands up, the one sounding is brightest, and the write cursor blinks under a dot. */
 static void draw_seq_mark(void)
@@ -1319,6 +1320,11 @@ static void draw_seq_mark(void)
         g_line(0.0f, 238.5f, 240.0f * seq.loop_pos, 238.5f, 2.0f, s == LOOP_PLAY ? 0.6f : 1.0f);
         if (s != LOOP_PLAY)
             g_disc(228.0f, 228.0f, 4.0f, 1.0f);
+        if (seq.free_bars) {                     /* a FREE take: the line is its bar, and the bars so far */
+            char b[12];
+            put_i(b, seq.free_bars);
+            g_text(219.0f, 224.0f, b, 9.0f, 1.2f, 1.0f, 2);
+        }
         if (st.seq[6])                           /* LAYERS: a dot a layer, the one being recorded blinking */
             for (i = 0; i < layers_n && i < NLAYER; i++) {
                 int rec = layer_rec_was && i == layers_n - 1;

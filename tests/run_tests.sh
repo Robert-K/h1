@@ -92,6 +92,10 @@ ASAN_OPTIONS=detect_leaks=0 build/h1songmode
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/clock.c -o build/h1clock -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1clock
+# BARS FREE: a take as long as it is played, to the nearest bar
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/free.c -o build/h1free -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1free
 # g_line against a distance worked out in floats at every pixel: never more than one ink level off
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/gfx.c tests/lines.c -o build/h1lines -lm

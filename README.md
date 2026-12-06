@@ -278,6 +278,22 @@ melody without playing it eight times. The picture is
 the instrument in hand. With LAYERS off, everything recorded plays on the instrument in hand.
 The SEQ page's top line scrolls through the sequencer hotkeys and shows which way LAYERS is set.
 
+**BARS FREE** (past 128) leaves a new loop's length to you. REC arms, your first note starts the take,
+and REC again ends it: the loop is the nearest whole number of bars, one at least. Press it a little
+late, on the next bar's first beat, and what you played after the line becomes the loop's start;
+press it a little early and the take records on up to the line. PLAY ends it the same way and stops.
+While it goes the line along the bottom fills once a bar and the bars so far are counted by the REC dot.
+With the metronome on (hold GLO: CLICK REC or ON) it counts while REC is armed, and the take starts on its bar. A take nobody
+ends stops at 128 bars.
+
+A FREE take over a loop that's there runs from the bar your first note is in (a note just before a bar
+line is that bar's pickup) to REC, and takes the nearest length that fits the loop: a part of it, or a
+whole number of it. Shorter, it repeats over the loop: 2 bars over an 8-bar loop play four times. Longer,
+it doesn't come round onto itself: the loop repeats what was under it as the take goes on, so 8 or 12 bars
+of melody go over a 4-bar groove. As with a first take, REC a little late puts what you played after the
+end at the take's start, and REC a little early records on up to the end. On the step sequencer FREE is the longest pattern there's room for. With SONG
+on, a take over the loop is the loop's length.
+
 The loop is saved as soon as a take is closed, while it goes on playing, and comes back after a
 restart (power off a second or two after closing a take; a long loop takes a little longer). A loop
 left playing has room for dozens of takes this way (three, once it passes about 600 notes); stopping it

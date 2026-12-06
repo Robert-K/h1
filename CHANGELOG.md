@@ -19,6 +19,14 @@ starts on TOUCH.
 - **OUT**: h1's tempo as a clock over USB, with a start and a stop as the sequencer starts and stops, each
   pulse sent within a millisecond of its time.
 
+**BARS FREE**
+- SEQ's BARS goes on past 128 to FREE: REC arms, the first note starts the take, and REC again ends it at the
+  nearest bar line (one bar at least). Pressed late, what was played after the line is the loop's start;
+  pressed early, the take records on up to the line. PLAY ends it the same way, stopped. The screen counts its
+  bars. A FREE take over a loop runs from the bar of its first note to REC, at the nearest length that fits the
+  loop: shorter, it repeats over it (2 bars four times over 8); longer, the loop repeats under it (8 bars over
+  a 4-bar loop).
+
 **Velocity from the keys** (#82, #47)
 - KEY VEL on the PLAY page has a new first setting, **TOUCH**, and starts on it: the FM-1's own keys play as hard
   as they are pressed, read from the keys with no change to the hardware (fm1-base's lib/touch). The top row's

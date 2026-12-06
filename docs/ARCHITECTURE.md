@@ -129,7 +129,20 @@ all of it.
 
 Time is 96 ticks per quarter note. A bar is 384, 288, 480, 288 or 336 ticks for 4/4, 3/4, 5/4,
 6/8 and 7/8. A loop is 1 to 128 bars (`st.seq[1]` is log2 of the bars; 128 bars of 5/4 is 61,440 ticks,
-inside the events' 16-bit tick). The loop recorder stores timed events (eight bytes each: tick, note, on, part, layer,
+inside the events' 16-bit tick). `st.seq[1]` 8 is FREE (`BARS_FREE`): a loop's first take runs with the loop
+as long as it may be (`free_cap`) until REC or a stop, and `free_end` makes it the nearest whole bars. Short of
+it, the take records on to the end as any take does; past it, the events after the end are moved to the start,
+each into its place by tick (the few played between the line and REC), the keys still down end there, and the
+take is closed. While it runs `eng_seq_info` gives the bars so far and the place in the last one, and the keys'
+lights show that bar. FREE over a loop (`free_dub`, from `take_fit`; not with SONG on, which moves on as the loop
+comes round): the take's events are tagged as a short take's are, and as the take reaches the loop's end the
+loop is not wrapped but made longer by its old length (`free_base`), the untagged events of its last stretch
+copied on (`dub_extend`). REC (`dub_end`, `dub_len`) measures the take from the bar of its first note
+(`free_first`, an eighth early counting as the next bar) and takes the nearest of the loop's whole-bar divisors
+and its multiples. Short of that end, `free_stop` holds it until then; at it (`dub_finish`) the repeats past
+the new length are dropped, the take's events after its end go back by its length and any past the loop's by
+the loop's, everything is sorted again (`lev_sort`, a shell sort with a note-off ahead of a note-on of its tick),
+and `take_close` repeats the take out over the loop as a short BARS take's. The loop recorder stores timed events (eight bytes each: tick, note, on, part, layer,
 velocity) in RAM, 2,048 of them (`NLEV`), kept in order of tick so that each audio block finds the ones it
 plays by halving (reading them all every block would cost more than the loop's sound). A note-on goes in
 only with room kept for its note-off, and a note the full loop turns away moves `eng_loop_full`, which the
