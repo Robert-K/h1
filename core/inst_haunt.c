@@ -46,7 +46,7 @@ static void haunt_note(Voice *v, const Blk *b)
     v->s[9] = 1.4f + 2.5f * v->r2;
 }
 
-static void haunt_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void haunt_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     Svf fw, f2;
     int algo = H.algo, i;

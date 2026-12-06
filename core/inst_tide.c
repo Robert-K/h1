@@ -37,7 +37,7 @@ static void tide_note(Voice *v, const Blk *b)
     }
 }
 
-static void tide_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void tide_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     Svf f;
     f32 pitch = v->pitch + b->bend, det = D.det, cut, oct = 0.0f, l1, l2, amp, bpmix = 0.0f, nz = 0.0f, sub = 0.0f, hi = 0.0f, duty = 0.5f;

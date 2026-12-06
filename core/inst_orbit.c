@@ -52,7 +52,7 @@ static void orbit_note(Voice *v, const Blk *b)
     v->s[7] = 0.0f;
 }
 
-static void orbit_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void orbit_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     Svf fl, f2;
     f32 dt = (f32)n * b->isr, pitch = v->pitch + b->bend, f, d0, d1, d2, cut, q = 2.2f, amp = 1.0f, sh = O.shimmer, lo, bp;

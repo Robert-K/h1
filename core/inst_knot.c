@@ -69,7 +69,7 @@ static void knot_note(Voice *v, const Blk *b)
             v->ph[i] = 0.0f;
 }
 
-static void knot_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void knot_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     const KAlgo *a = &KA[N.algo];
     f32 f = mtof(v->pitch + b->bend + 12.0f * a->oct) * b->isr, d[NPART], amp[NPART], g0 = v->s[0], strike = v->s[5];

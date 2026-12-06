@@ -95,7 +95,7 @@ static void bonk_note(Voice *v, const Blk *b)
     v->pan = type == KICK || type == SNARE ? 0.0f : clampf(((f32)type - 5.5f) * 0.11f, -0.6f, 0.6f);
 }
 
-static void bonk_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void bonk_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     int type = (int)v->s[8], i, j;
     const Drum *d = &DRUMS[type >= 0 && type < NDRUM ? type : 0];

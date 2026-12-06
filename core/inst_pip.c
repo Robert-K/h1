@@ -54,7 +54,7 @@ static void pip_note(Voice *v, const Blk *b)
     if (!v->u[0]) v->u[0] = 1;
 }
 
-static void pip_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void pip_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     f32 pitch = v->pitch + b->bend, f, dt, ph = v->ph[0];
     int i;

@@ -186,6 +186,15 @@ extern H1State st;
 #define APART
 #endif
 
+/* The renders run from RAM (copied at boot, fm1-base docs/SECOND-CORE.md): from the flash, instruments played
+ * together evicted each other's code from the cache, and stacking six cost half again what they cost alone.
+ * Everything they call is inlined into them (flatten): a call between RAM and the flash is out of range. */
+#if defined(H1_DEVICE) && !defined(PLAT_HOST)
+#define H1_RAM __attribute__((section(".c1_text"), flatten))
+#else
+#define H1_RAM
+#endif
+
 /* ---- what an instrument's DSP gets every control block -------------------------------- */
 typedef struct Blk {
     f32 k[4];                    /* the four knobs, 0..1: smoothed, with the LFO on its target */

@@ -1,25 +1,6 @@
 /* h1 - playing the recordings: see smp.h. */
 #include "smp.h"
 
-int smp_pick(int bank, f32 pitch)
-{
-    const SmpBank *b = &smp_banks[bank >= 0 && bank < SMP_NBANK ? bank : 0];
-    const SmpZone *z = &smp_zones[b->first];
-    int i;
-    for (i = 1; i < b->n; i++)                   /* (low to high: stop at the first that is further off than the last) */
-        if (absf(z[i].key - pitch) >= absf(z[i - 1].key - pitch))
-            break;
-    return b->first + i - 1;
-}
-
-const SmpZone *smp_zone(int bank, uint32_t zone, f32 pitch)
-{
-    const SmpBank *b = &smp_banks[bank >= 0 && bank < SMP_NBANK ? bank : 0];
-    if (zone < b->first || zone >= (uint32_t)b->first + b->n)
-        zone = (uint32_t)smp_pick(bank, pitch);
-    return &smp_zones[zone];
-}
-
 void smp_fit(const SmpZone *z, f32 pitch, f32 *g, f32 *t60)
 {
     /* (a string an octave up goes round twice as often: half the loss a turn keeps its harmonics dying as fast
@@ -29,7 +10,7 @@ void smp_fit(const SmpZone *z, f32 pitch, f32 *g, f32 *t60)
     *t60 = z->t60 * exp2fx(-up * (1.0f / 24.0f));
 }
 
-void smp_read(const SmpZone *z, SmpR *r, uint32_t inc, f32 gain, f32 *out, int n, int add)
+H1_RAM void smp_read(const SmpZone *z, SmpR *r, uint32_t inc, f32 gain, f32 *out, int n, int add)
 {
     const uint8_t *d = smp_data + z->off;
     uint32_t len = z->len, loop = z->loop, frac = r->frac & 0xFFFFu, idx = r->idx;

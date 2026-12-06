@@ -116,7 +116,7 @@ static void bard_note(Voice *v, const Blk *b)
         v->s[0] = v->s[1] = v->s[4] = v->s[5] = 0.0f;
 }
 
-static void pluck_render(Voice *v, const Blk *b, f32 *out, int n, f32 pitch)
+H1_RAM static void pluck_render(Voice *v, const Blk *b, f32 *out, int n, f32 pitch)
 {
     const BAlgo *a = &BA[B.algo];
     const SmpZone *z = smp_zone(a->bank, v->q[1], pitch);
@@ -164,7 +164,7 @@ static void pluck_render(Voice *v, const Blk *b, f32 *out, int n, f32 pitch)
     v->s[12] = tl;
 }
 
-static void held_render(Voice *v, const Blk *b, f32 *out, int n, f32 pitch)
+H1_RAM static void held_render(Voice *v, const Blk *b, f32 *out, int n, f32 pitch)
 {
     const BAlgo *a = &BA[B.algo];
     const SmpZone *z = smp_zone(a->bank, v->q[1], pitch), *z2;
@@ -212,7 +212,7 @@ static void held_render(Voice *v, const Blk *b, f32 *out, int n, f32 pitch)
     v->s[8] = atk * (1.0f - onepole_k(0.09f, b->sr / (f32)n));
 }
 
-static void bard_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void bard_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     f32 pitch = v->pitch + b->bend;
     if (n > CTRL) n = CTRL;
@@ -230,6 +230,9 @@ static void bard_render(Voice *v, const Blk *b, f32 *out, int n)
 /* The drone: recordings too, two octaves under the key's root and above it. It comes in under the first
  * note and, once the playing stops, holds for B_DHOLD seconds (a gap between phrases keeps it) and then
  * dies away over a few seconds, the way a wheel runs down or a bag empties. */
+/* (smp_read is RAM code: from the flash a direct call is out of range, and volatile keeps this one indirect) */
+static void (*volatile drone_read)(const SmpZone *, SmpR *, uint32_t, f32, f32 *, int, int) = smp_read;
+
 static void bard_post(const Blk *b, f32 *l, f32 *r, int n)
 {
     const BAlgo *a = &BA[B.algo];
@@ -253,7 +256,7 @@ static void bard_post(const Blk *b, f32 *l, f32 *r, int n)
     for (j = 0; j < 3; j++) {
         f32 p = root + a->doff[j];
         const SmpZone *z = &smp_zones[smp_pick(a->dbank[j], p)];
-        smp_read(z, &drone_r[j], smp_inc(z, p, b->isr), z->gain * a->dlev[j], d, n, j > 0);
+        drone_read(z, &drone_r[j], smp_inc(z, p, b->isr), z->gain * a->dlev[j], d, n, j > 0);
     }
     for (i = 0; i < n; i++) {
         f32 x;

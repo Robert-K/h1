@@ -41,7 +41,7 @@ static void ink_note(Voice *v, const Blk *b)
     ink_last = v->target;
 }
 
-static void ink_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void ink_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     Svf f, f2;
     int algo = I.algo, i;

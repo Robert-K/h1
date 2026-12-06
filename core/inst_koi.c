@@ -64,7 +64,7 @@ static void koi_note(Voice *v, const Blk *b)
     v->s[9] = 0.0f;                              /* the soft mallet's way in */
 }
 
-static void koi_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void koi_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     const KAlgo *a = &KA[K.algo];
     f32 dt = (f32)n * b->isr, pitch = v->pitch + b->bend, m = K.mallet, ks, f, d0, d[4], g[4], d4, rd, inv, hit, hk, nlp = v->s[10], nk, att = v->s[9], da, atk, amp;

@@ -35,11 +35,26 @@ extern const SmpBank smp_banks[SMP_NBANK];
 extern const uint8_t smp_data[];
 
 /* the zone of a bank nearest a pitch, as its number in smp_zones */
-int smp_pick(int bank, f32 pitch);
+static inline int smp_pick(int bank, f32 pitch)
+{
+    const SmpBank *b = &smp_banks[bank >= 0 && bank < SMP_NBANK ? bank : 0];
+    const SmpZone *z = &smp_zones[b->first];
+    int i;
+    for (i = 1; i < b->n; i++)                   /* (low to high: stop at the first that is further off than the last) */
+        if (absf(z[i].key - pitch) >= absf(z[i - 1].key - pitch))
+            break;
+    return b->first + i - 1;
+}
 
 /* Zone `zone` if it is one of the bank's, or else the bank's nearest to the pitch. (A voice keeps its zone's
  * number, and a voice that was started on another algorithm has another bank's.) */
-const SmpZone *smp_zone(int bank, uint32_t zone, f32 pitch);
+static inline const SmpZone *smp_zone(int bank, uint32_t zone, f32 pitch)
+{
+    const SmpBank *b = &smp_banks[bank >= 0 && bank < SMP_NBANK ? bank : 0];
+    if (zone < b->first || zone >= (uint32_t)b->first + b->n)
+        zone = (uint32_t)smp_pick(bank, pitch);
+    return &smp_zones[zone];
+}
 
 /* A plucked zone's fitted string at a pitch: the zone's own, as far as half an octave above its recording
  * (what it is fed was cut to fit that string, and is played faster or slower with the note); further up,

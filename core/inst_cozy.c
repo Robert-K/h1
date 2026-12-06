@@ -70,7 +70,7 @@ static void cozy_note(Voice *v, const Blk *b)
     v->s[4] = 0.0f;
 }
 
-static void cozy_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void cozy_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     const CAlgo *a = &CA[C.algo];
     f32 pitch = v->pitch + b->bend + C.wow, f = mtof(pitch), d0 = minf(f * b->isr, 0.45f), body = v->s[2], hit = v->s[3];

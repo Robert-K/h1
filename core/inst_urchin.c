@@ -66,7 +66,7 @@ static void urchin_note(Voice *v, const Blk *b)
     }
 }
 
-static void urchin_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void urchin_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     const UAlgo *a = &UA[B.algo];
     f32 pitch = v->pitch + b->bend, f, dc, da, db, dd;

@@ -48,7 +48,7 @@ static void turbo_note(Voice *v, const Blk *b)
     v->s[3] = 0.0f;
 }
 
-static void turbo_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void turbo_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     Svf fl;
     f32 dt = (f32)n * b->isr, pitch = v->pitch + b->bend + T.wow, f, d0, d1, d2, det = 0.05f + 0.3f * T.chorus, pk = v->s[2];

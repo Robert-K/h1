@@ -102,7 +102,7 @@ static void plunk_note(Voice *v, const Blk *b)
     v->pan = clampf(((f32)type - 5.5f) * (0.06f + 0.14f * K.wind), -0.85f, 0.85f);
 }
 
-static void plunk_render(Voice *v, const Blk *b, f32 *out, int n)
+H1_RAM static void plunk_render(Voice *v, const Blk *b, f32 *out, int n)
 {
     const PlunkZone *z = &plunk_zones[v->q[3] < VZ_N ? v->q[3] : 0];
     const uint8_t *d = plunk_data + z->off;
