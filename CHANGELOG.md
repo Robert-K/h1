@@ -17,7 +17,10 @@ starts on TOUCH.
 - **IN**: the loop, the steps, the arpeggiator, the metronome and ECHO's TIME follow a clock from USB or the
   TRS jack, and its start, continue and stop. With no clock for a third of a second, h1's own tempo again.
 - **OUT**: h1's tempo as a clock over USB, with a start and a stop as the sequencer starts and stops, each
-  pulse sent within a millisecond of its time.
+  pulse sent within a millisecond of its time. The notes go the same way, at their time between the pulses,
+  instead of at the render up to 5.8 ms early.
+- A **continue** starts the loop or the steps where the song position (F2, over USB) says, or with none where
+  the stop left them; a start, from the top.
 
 **BARS FREE**
 - SEQ's BARS goes on past 128 to FREE: REC arms, the first note starts the take, and REC again ends it at the

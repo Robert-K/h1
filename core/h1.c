@@ -105,7 +105,8 @@ void h1_render(int32_t *lr, uint32_t n) { eng_render(lr, n); }
 void h1_stems(int16_t *(*get)(uint32_t off, uint32_t *run), uint32_t stride) { eng_stems(get, stride); }
 void h1_midi_clock(uint8_t status, uint32_t t) { eng_clock_in(status, t); }
 void h1_clock_source(uint32_t (*now)(void), uint32_t hz) { eng_clock_source(now, hz); }
-void h1_clock_out(void (*fn)(uint8_t status, uint32_t frame)) { eng_clock_out(fn); }
+void h1_clock_out(void (*fn)(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame)) { eng_clock_out(fn); }
+void h1_midi_song_pos(uint32_t sixteenths) { eng_clock_pos(sixteenths); }
 
 const void *h1_state(uint32_t *size)
 {

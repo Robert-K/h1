@@ -181,11 +181,14 @@ takes channels 1 and 2. To split a ten-channel file into five stereo ones, run
 **MIDI clock,** with CLOCK on the PLAY page (OFF until you set it):
 
 - **IN**: the loop, the step sequencer, the arpeggiator, the metronome and ECHO's TIME follow a clock
-  that comes in over USB or the TRS jack. A start (or continue) plays the loop or the pattern from the
-  top and a stop stops it. Without a clock coming in for a third of a second, h1 keeps its own tempo
-  again. Song position isn't read: a DAW started in the middle of its song starts h1 from the top.
+  that comes in over USB or the TRS jack. A start plays the loop or the pattern from the top and a stop
+  stops it. A continue plays it from where the song position sent over USB puts it (a DAW started in the
+  middle of its song: the loop as far into itself as the song is), or with none, from where it stopped.
+  Without a clock coming in for a third of a second, h1 keeps its own tempo again. Over the TRS jack the
+  song position isn't read yet: a continue there goes on from where it stopped.
 - **OUT**: h1 sends its tempo over USB as a clock, all the time, with a start as the loop or the pattern
-  starts (a first take starts it too) and a stop as it stops.
+  starts (a first take starts it too) and a stop as it stops. The notes go out on time between the
+  pulses, as they are heard.
 
 **The loop as a MIDI file.** Send h1 the SysEx message `F0 7D 68 31 4C F7` over USB-MIDI and it sends
 the loop back as SysEx (the screen says `SENDING LOOP`, then `LOOP SENT`). Save what comes back to a

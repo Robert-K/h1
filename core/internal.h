@@ -308,7 +308,7 @@ enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_PANIC, EV_INST, EV_UNLATCH, EV_REC, EV_PL
        EV_SUSTAIN,               /* MIDI's sustain pedal: a = 1 down, 0 up */
        EV_CLEAR_LAY,             /* a = 1..NLAYER: what that layer holds, and the layer */
        EV_NOTE_MOVE,             /* a key held through an octave change: a = from, bits 16..22 to, 24..30 velocity */
-       EV_CLOCK };               /* CLOCK IN's transport: a = 1 start (or continue), 0 stop */
+       EV_CLOCK };               /* CLOCK IN's transport: a = 1 start, 2 continue (from ci_cont), 0 stop */
 enum { LOOP_EMPTY, LOOP_IDLE, LOOP_ARMED, LOOP_REC, LOOP_PLAY, LOOP_DUB };
 enum { SEQ_LOOP, SEQ_STEP };
 enum { CLICK_REC, CLICK_ON, CLICK_OFF };       /* the metronome: while recording, always, never */
@@ -387,7 +387,8 @@ extern volatile f32 eng_bend, eng_wheel;         /* MIDI in: the pitch bend in s
 void eng_two_cores(int (*run)(void (*fn)(uint32_t), uint32_t arg), int (*wait)(void));
 void eng_clock_in(uint8_t status, uint32_t t);   /* main loop: a clock, start, continue or stop, and when it came */
 void eng_clock_source(uint32_t (*now)(void), uint32_t hz);
-void eng_clock_out(void (*fn)(uint8_t status, uint32_t frame));
+void eng_clock_out(void (*fn)(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame));
+void eng_clock_pos(uint32_t sixteenths);
 int eng_seq_has(int inst);                       /* main loop: something recorded was played on this instrument */
 int eng_last_layer(int inst);
 extern Voice voices[NVOICE];

@@ -132,16 +132,25 @@ void eng_post_move(int from, int to, int vel)
 /* ---- MIDI out: what is played on the keys, the arpeggiator and the sequencer, on channel 1 (or MIDI's
  * CHAN). Not what came in over MIDI (a computer that sends a note in would hear it echoed back). ------ */
 void (*eng_midi_fn)(uint8_t status, uint8_t d1, uint8_t d2);
+static uint8_t mchan(uint8_t status) { return (uint8_t)(status | (opt[OPT_CHAN] ? (opt[OPT_CHAN] - 1u) & 15u : 0u)); }
 void eng_mout3(uint8_t status, uint8_t d1, uint8_t d2)
 {
     void (*fn)(uint8_t, uint8_t, uint8_t) = eng_midi_fn;
     if (fn)
-        fn((uint8_t)(status | (opt[OPT_CHAN] ? (opt[OPT_CHAN] - 1u) & 15u : 0u)), d1, d2);
+        fn(mchan(status), d1, d2);
 }
+/* (with CLOCK OUT, a note goes with the clock: at its frame, not at the render, a block early) */
+static void (*clk_out)(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame);
+static uint32_t clk_t0, clk_at;                  /* the render's start on the port's clock, and its frames made so far */
 static void mout(int on, int note, int vel)
 {
-    if (note >= 0 && note < 128)
-        eng_mout3(on ? 0x90u : 0x80u, (uint8_t)note, (uint8_t)(on ? iclamp(vel, 1, 127) : 0));
+    uint8_t s = on ? 0x90u : 0x80u, v = (uint8_t)(on ? iclamp(vel, 1, 127) : 0);
+    if (note < 0 || note > 127)
+        return;
+    if (opt[OPT_CLOCK] == CLOCK_OUT && clk_out && eng_midi_fn)
+        clk_out(mchan(s), (uint8_t)note, v, clk_at + CTRL);
+    else
+        eng_mout3(s, (uint8_t)note, v);
 }
 
 void dsp_init(void)
@@ -1373,17 +1382,28 @@ static void step_stop(void)
     step_acc = 0.0f;
 }
 
-static void step_start(void)
+/* the pattern from t ticks on (CLOCK IN's continue; 0 from the top), the step there sounding only if it would be */
+static void step_start_at(f32 t)
 {
+    f32 all = 0.0f;
+    int n = step_count(), i = 0;
+    for (; i < n; i++)
+        all += step_len(i);
+    i = (int)(t / all);
+    t -= (f32)i * all;
+    song_cur = songp.n ? i % songp.n : 0;
+    for (i = 0; i < n - 1 && t >= step_len(i); i++)
+        t -= step_len(i);
     step_release();
     step_playing = 1;
-    step_at = 0;
-    step_acc = 0.0f;
-    song_cur = 0;
+    step_at = i;
+    step_acc = t;
     click_at = -1;
     arp_acc = 1e9f;
-    step_fire(0, step_len(0) * 0.85f);
+    if (t < step_len(i) * 0.85f)
+        step_fire(i, step_len(i) * 0.85f - t);
 }
+static void step_start(void) { step_start_at(0.0f); }
 
 static void loop_start(void)
 {
@@ -1731,13 +1751,13 @@ static int seq_running(void)
 #define CI_LOST 0.3f                             /* s without a pulse: the tempo is h1's own again */
 static uint32_t (*clk_now)(void);
 static f32 clk_hz = 1.0f;
-static void (*clk_out)(uint8_t status, uint32_t frame);
-static uint32_t clk_t0, clk_at;                  /* the render's start on the port's clock, and its frames made so far */
 static volatile struct { uint32_t gen, n, last; f32 per; uint8_t any; } ci;   /* (gen odd: the main loop is writing) */
 static uint32_t ci_n, ci_last, ci_base;
 static f32 ci_per, ci_pos;
 static int ci_on, co_run;
 static uint32_t ci_wait;                         /* control blocks a start still waits for the tempo of its pulses */
+static volatile uint32_t ci_cont;                /* where a continue starts, in pulses: F2's, or where it stopped */
+static uint8_t ci_run;
 static f32 co_acc;
 
 void eng_clock_source(uint32_t (*now)(void), uint32_t hz)
@@ -1745,7 +1765,8 @@ void eng_clock_source(uint32_t (*now)(void), uint32_t hz)
     clk_now = now;
     clk_hz = (f32)(hz ? hz : 1u);
 }
-void eng_clock_out(void (*fn)(uint8_t status, uint32_t frame)) { clk_out = fn; }
+void eng_clock_out(void (*fn)(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame)) { clk_out = fn; }
+void eng_clock_pos(uint32_t sixteenths) { ci_cont = sixteenths * 6u; }
 
 void eng_clock_in(uint8_t status, uint32_t t)
 {
@@ -1763,9 +1784,16 @@ void eng_clock_in(uint8_t status, uint32_t t)
         ci.gen++;
         ci.n = 0;
         ci.gen++;
-        eng_post(EV_CLOCK, 1);
-    } else if (status == 0xFCu)
+        if (status == 0xFAu)
+            ci_cont = 0;
+        ci_run = 1;
+        eng_post(EV_CLOCK, status == 0xFAu ? 1 : 2);
+    } else if (status == 0xFCu) {
+        if (ci_run)
+            ci_cont += ci.n;
+        ci_run = 0;
         eng_post(EV_CLOCK, 0);
+    }
 }
 
 static f32 clock_follow(f32 dticks, f32 *bpm)
@@ -1821,16 +1849,16 @@ static void clock_send(f32 dticks)
         return;
     }
     if (run && !co_run) {
-        clk_out(0xFAu, fr);
-        clk_out(0xF8u, fr);
+        clk_out(0xFAu, 0, 0, fr);
+        clk_out(0xF8u, 0, 0, fr);
         co_acc = 0.0f;
     } else if (!run && co_run)
-        clk_out(0xFCu, fr);
+        clk_out(0xFCu, 0, 0, fr);
     co_run = run;
     co_acc += dticks;
     while (co_acc >= 4.0f) {
         co_acc -= 4.0f;
-        clk_out(0xF8u, fr);
+        clk_out(0xF8u, 0, 0, fr);
     }
 }
 
@@ -1946,15 +1974,19 @@ static void handle(uint32_t e)
         break;
     case EV_CLOCK:
         if (a) {
+            f32 at = a == 2 ? 4.0f * (f32)ci_cont : 0.0f;   /* (a pulse is 4 ticks) */
             ci_base = 0;
             ci_pos = 0.0f;
             ci_on = 1;
             ci_wait = (uint32_t)(CI_LOST * SR) / CTRL;
             if (st.seq[0] == SEQ_STEP)
-                step_start();
+                step_start_at(at);
             else if (loop_state == LOOP_IDLE || loop_state == LOOP_PLAY) {
+                int pass = (int)(at / loop_len);
                 loop_release();
                 loop_start();
+                loop_pos = at - (f32)pass * loop_len;
+                song_cur = songp.n ? pass % songp.n : 0;
             }
         } else if (st.seq[0] == SEQ_STEP)
             step_stop();
@@ -2565,7 +2597,7 @@ static void block(f32 *L, f32 *R)
     }
     clock_send(dticks);
     if (seq_running() && !lfo_run_was)          /* LFO SYNC: from the top as the sequencer starts */
-        lfo_clock = st.seq[0] == SEQ_STEP ? 0.0f : loop_pos;
+        lfo_clock = st.seq[0] == SEQ_STEP ? (f32)(step_at * seq_grid_ticks()) + step_acc : loop_pos;
     else {
         f32 wrap = (f32)(72 * seq_bar_ticks());  /* (a whole number of every note length's cycles) */
         lfo_clock += dticks;

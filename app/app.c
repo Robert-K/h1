@@ -110,14 +110,29 @@ static uint32_t now24(void) { return plat_ticks24(); }
 #endif
 
 /* MIDI in (USB and the TRS jack): read here, in the main loop, because the core's event queue has one
- * writer and the panel is it */
+ * writer and the panel is it. A song position from USB comes ahead of the ring (app_midi_raw), so it is
+ * there before the continue after it is read. */
+static volatile uint32_t spp_pos, spp_new;
+void app_midi_raw(uint32_t pkt)
+{
+    if ((pkt & 15u) == 3u && (pkt >> 8 & 0xFFu) == 0xF2u) {
+        spp_pos = (pkt >> 16 & 0x7Fu) | (pkt >> 24 & 0x7Fu) << 7;
+        spp_new = 1;
+    }
+}
 static void midi_in(void)
 {
     uint32_t pkt;
     int port;
     while (plat_midi_in(&pkt, &port)) {
         uint32_t st = (pkt >> 8) & 0xFFu;
-        if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
+        if (spp_new) {
+            spp_new = 0;
+            h1_midi_song_pos(spp_pos);
+        }
+        if (st == 0xF2u)
+            h1_midi_song_pos((pkt >> 16 & 0x7Fu) | (pkt >> 24 & 0x7Fu) << 7);
+        else if (st == 0xF8u || st == 0xFAu || st == 0xFBu || st == 0xFCu)
             h1_midi_clock((uint8_t)st, MIDI_T24());
         else if (((pkt >> 8) & 0xF0u) == 0xB0u && ((pkt >> 16) & 0xFFu) == 119u)
             pf_ask = 1;                                     /* (see "how long things take") */
@@ -283,25 +298,34 @@ static void midi_send(uint8_t status, uint8_t d1, uint8_t d2)
 
 /* MIDI clock out: the core gives each pulse, start and stop the frame of the render it belongs to, and the
  * 1 kHz tick sends it when that frame is due. Sent from the render itself, the pulses would go out in bunches
- * a block (5.8 ms) apart, and a synth that follows each pulse would swing. */
+ * a block (5.8 ms) apart, and a synth that follows each pulse would swing. With CLOCK OUT on, the notes come
+ * the same way, so they keep their place between the pulses. */
 #define CQ 32u
-static volatile struct { uint32_t due; uint8_t st; } cq[CQ];
+static volatile struct { uint32_t due; uint8_t st, d1, d2; } cq[CQ];
 static volatile uint32_t cq_w, cq_r, render_t0;
-static void clock_out(uint8_t status, uint32_t frame)
+static void clock_out(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame)
 {
     uint32_t w = cq_w;
-    if (w - cq_r >= CQ)
+    if (w - cq_r >= CQ) {
+        if (status < 0xF0u)                                  /* (a note-off lost would hang on the computer) */
+            midi_send(status, d1, d2);
         return;
+    }
     cq[w % CQ].due = render_t0 + frame * 544u;              /* (24 MHz over 44.1 kHz) */
     cq[w % CQ].st = status;
+    cq[w % CQ].d1 = d1;
+    cq[w % CQ].d2 = d2;
     cq_w = w + 1u;
 }
 void app_tick(void)
 {
     uint32_t now = now24();
     while (cq_r != cq_w && (int32_t)(now - cq[cq_r % CQ].due) >= 0) {
-        if (plat_midi_out_room(TO_USB))
-            plat_midi_send(0x0Fu | (uint32_t)cq[cq_r % CQ].st << 8, TO_USB);
+        uint32_t i = cq_r % CQ;
+        if (cq[i].st < 0xF0u)
+            midi_send(cq[i].st, cq[i].d1, cq[i].d2);
+        else if (plat_midi_out_room(TO_USB))
+            plat_midi_send(0x0Fu | (uint32_t)cq[i].st << 8, TO_USB);
         cq_r++;
     }
 }

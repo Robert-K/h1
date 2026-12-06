@@ -1,8 +1,10 @@
 /* PLAY's CLOCK and the FX sends, on the core alone. Run by tests/run_tests.sh.
  *
  *   CLOCK IN    the loop follows an outside clock's tempo and its start and stop, its pulses stamped as they
- *               came but handed over a frame late, as the main loop reads them; without pulses, h1's own tempo
- *   CLOCK OUT   a start, a pulse every 24th of a beat at the frame it is due, a stop
+ *               came but handed over a frame late, as the main loop reads them; without pulses, h1's own tempo.
+ *               A continue starts where a song position put it, or where the stop left it; the steps too
+ *   CLOCK OUT   a start, a pulse every 24th of a beat at the frame it is due, a stop; the notes at their frame
+ *               between the pulses, none sent at the render
  *   sends       a layer keeps its own ECHO when another instrument is in hand; TIME is everyone's */
 #include <math.h>
 #include <stdio.h>
@@ -69,14 +71,31 @@ static void pulses(int n, f32 bpm, int start)
     }
 }
 
-static struct { uint8_t st; uint32_t at; } sent[4096];
-static int nsent;
-static void clock_out(uint8_t status, uint32_t frame)
+static struct { uint8_t st, d1; uint32_t at; } sent[4096];
+static int nsent, direct;
+static void clock_out(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame)
 {
+    (void)d2;
     if (nsent < 4096) {
         sent[nsent].st = status;
+        sent[nsent].d1 = d1;
         sent[nsent++].at = frames + frame;
     }
+}
+static void midi_out(uint8_t status, uint8_t d1, uint8_t d2)
+{
+    (void)d1; (void)d2;
+    if ((status & 0xE0u) == 0x80u)
+        direct++;
+}
+static void cont(uint32_t sixteenths, int spp)  /* a song position (or none), a continue and its first pulse */
+{
+    f32 per = 44100.0f * 60.0f / (140.0f * 24.0f);
+    if (spp)
+        h1_midi_song_pos(sixteenths);
+    h1_midi_clock(0xFB, frames);
+    pulse_t = (f32)frames + per * 0.5f;
+    pulses(1, 140.0f, 0);
 }
 
 enum { COZY, ORBIT, KOI, HAUNT, TIDE, PIP, BONK };
@@ -88,6 +107,7 @@ int main(void)
     h1_init(44100);
     h1_clock_source(now, 44100);
     h1_clock_out(clock_out);
+    h1_midi_out(midi_out);
     go(300);
     st.seq[6] = 1;                               /* LAYERS on */
     st.seq[3] = 0;
@@ -135,14 +155,49 @@ int main(void)
     tap(H1_BTN_PLAY);
     go(200);
 
+    /* a song position, then continue: from there (40 16ths, 960 ticks: 192 into the 768-tick loop) */
+    cont(40, 1);
+    p = pos();
+    CHECK(p >= 191.0f && p < 200.0f, "F2 40, FB: the loop from 192 ticks");
+    if (p < 191.0f || p >= 200.0f) printf("  at %.2f ticks, want 192\n", p);
+    pulses(47, 140.0f, 0);
+    h1_midi_clock(0xFC, frames);
+    go(100);
+    cont(0, 0);                                  /* FB alone: on from where the stop left it, 48 pulses on */
+    p = pos();
+    CHECK(p >= 383.0f && p < 392.0f, "FB with no song position: from where it stopped");
+    if (p < 383.0f || p >= 392.0f) printf("  at %.2f ticks, want 384\n", p);
+    h1_midi_clock(0xFC, frames);
+    go(100);
+    pulses(1, 140.0f, 1);
+    go(5);
+    CHECK(pos() < 8.0f, "FA: from the top again");
+    h1_midi_clock(0xFC, frames);
+    go(100);
+    {                                            /* the steps: 1/16 a step, so 16th 5 is step 5 */
+        SeqInfo si;
+        uint8_t swing = st.glo[1];
+        st.glo[1] = 0;
+        st.seq[0] = SEQ_STEP;
+        st.seq[4] = 1;
+        cont(5, 1);
+        eng_seq_info(&si);
+        CHECK(si.playing && si.at == 5, "the steps: F2 5, FB: from step 5");
+        if (si.at != 5) printf("  at step %d\n", si.at);
+        h1_midi_clock(0xFC, frames);
+        go(100);
+        st.seq[0] = SEQ_LOOP;
+        st.glo[1] = swing;
+    }
+
     /* ---- CLOCK OUT ---- */
     opt[OPT_CLOCK] = CLOCK_OUT;
-    nsent = 0;
+    nsent = direct = 0;
     go(500);
     CHECK(nsent >= 21 && nsent <= 23 && sent[0].st == 0xF8, "CLOCK OUT: pulses while stopped, 22 in half a second at 112");
     nsent = 0;
     tap(H1_BTN_PLAY);
-    go(2000);
+    go(5000);
     {
         int fa = -1, n8 = 0, bad = 0;
         uint32_t last = 0;
@@ -161,6 +216,30 @@ int main(void)
               "PLAY: a start, and a pulse with it");
         CHECK(n8 > 80 && !bad, "the pulses at 112 BPM, each within a control block of its time");
     }
+    {                                            /* the loop's note: as far from the start as, a pass on, from the 192nd pulse */
+        int fa = -1, on1 = -1, on2 = -1, n8 = 0, at192 = -1;
+        int32_t d1 = 0, d2 = 0;
+        for (i = 0; i < nsent; i++) {
+            if (sent[i].st == 0xFA && fa < 0)
+                fa = i;
+            if (fa < 0)
+                continue;
+            if (sent[i].st == 0xF8 && n8++ == 192)
+                at192 = i;
+            if ((sent[i].st & 0xF0) == 0x90 && on1 < 0)
+                on1 = i;
+            else if ((sent[i].st & 0xF0) == 0x90 && on2 < 0 && at192 >= 0)
+                on2 = i;
+        }
+        if (on1 >= 0 && on2 >= 0) {
+            d1 = (int32_t)(sent[on1].at - sent[fa].at);
+            d2 = (int32_t)(sent[on2].at - sent[at192].at);
+        }
+        CHECK(on1 >= 0 && on2 >= 0 && d1 - d2 <= CTRL && d2 - d1 <= CTRL,
+              "CLOCK OUT: the loop's note in the same place among the pulses each pass");
+        if (d1 - d2 > CTRL || d2 - d1 > CTRL) printf("  %d frames after the start, %d after the 192nd pulse\n", (int)d1, (int)d2);
+        CHECK(direct == 0, "and none sent at the render");
+    }
     nsent = 0;
     tap(H1_BTN_PLAY);
     go(100);
@@ -168,6 +247,12 @@ int main(void)
         ;
     CHECK(i < nsent, "PLAY again: a stop");
     opt[OPT_CLOCK] = CLOCK_OFF;
+    direct = 0;
+    tap(H1_BTN_PLAY);
+    go(4000);
+    CHECK(direct > 0, "CLOCK OUT off: the notes at the render, as before");
+    tap(H1_BTN_PLAY);
+    go(200);
 
     /* ---- sends: BONK's layer keeps its ECHO under KOI ---- */
     {

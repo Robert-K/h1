@@ -88,7 +88,7 @@ ASAN_OPTIONS=detect_leaks=0 build/h1v040
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/songmode.c -o build/h1songmode -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1songmode
-# CLOCK IN followed, CLOCK OUT on time, and a layer's FX sends its own
+# CLOCK IN followed, continue from the song position, CLOCK OUT's pulses and notes on time, and a layer's FX sends its own
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/clock.c -o build/h1clock -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1clock

@@ -17,6 +17,9 @@ void app_splash(void);                   /* instrument comes up */
 #define APP_TOUCH                        /* the keys' velocity, for PLAY's KEY VEL TOUCH (lib/touch) */
 #define APP_TICK                         /* MIDI clock out, sent on time */
 void app_tick(void);
+/* the platform's MIDI ring drops song position (F2): CLOCK IN takes it from USB's packets as they come */
+#define FELUCCA_MIDI_IN_RAW(pkt) app_midi_raw(pkt)
+void app_midi_raw(uint32_t pkt);
 
 /* the store: the saved state, the platform's panel calibration and the loop recorder's loop. Each object is an
  * A/B pair of 4 KiB sectors, written by the platform's storage (CRC, a torn write leaves the copy before in

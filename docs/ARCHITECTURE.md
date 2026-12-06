@@ -230,7 +230,13 @@ for a float. No pulse for 0.3 s: h1's own tempo. A start holds the sequencer at 
 after it give a tempo. Out: the engine calls the port's `h1_clock_out` from the render with F8 every 4
 ticks, FA and an F8 as the sequencer starts, FC as it stops, and the frame of the render each is heard at;
 app.c queues them and its 1 kHz `app_tick` sends each when its frame comes. From the render itself they
-would go out in bunches a block (5.8 ms) apart. The host simulator's `plat_ticks24` is the computer's own
+would go out in bunches a block (5.8 ms) apart. With CLOCK OUT on, `mout` gives the notes the same way (the
+block's frame, as the pulses), so a note on the beat leaves with its pulse; a full queue sends a note at once
+rather than lose its note-off. Song position: fm1-base's MIDI ring drops F2, so app.h hooks
+`FELUCCA_MIDI_IN_RAW` (USB's packets in the ISR, before the ring) and `midi_in` hands it on before the next
+message; the TRS jack's parser drops it with no hook. `ci_cont` (pulses) is where FB starts: F2 sets it, FA
+zeroes it, FC adds the pulses since the start or continue. `EV_CLOCK` 2 starts the loop there (the pass gives
+SONG's part) or the steps (`step_start_at`). The host simulator's `plat_ticks24` is the computer's own
 time, so app.c's clock is `plat_ms` there. `tests/clock.c` holds both on the core alone (pulses stamped
 on time and handed over late), `tests/touch.txt` the device's velocity and clock out.
 

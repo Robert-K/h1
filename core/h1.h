@@ -36,12 +36,14 @@ void h1_midi(uint8_t status, uint8_t d1, uint8_t d2);   /* MIDI in: notes with t
 void h1_midi_out(void (*fn)(uint8_t status, uint8_t d1, uint8_t d2));
 /* MIDI clock (PLAY's CLOCK). In: each clock, start, continue and stop (F8, FA, FB, FC) from the main loop, with t
  * when it came in, on the clock the port gives h1_clock_source (now, ticking hz a second, from the audio side as
- * well): the sequencer follows its tempo and transport. Out: fn is called from inside h1_render with F8 every 24th
- * of a beat, FA as the sequencer starts and FC as it stops, and the frame of that render each belongs to (it can
- * be past the end: the engine works a block ahead), for the port to send it then. */
+ * well): the sequencer follows its tempo and transport. A song position (F2, in 16ths) is where the next continue
+ * starts. Out: fn is called from inside h1_render with F8 every 24th of a beat, FA as the sequencer starts and FC
+ * as it stops, and with CLOCK OUT on the notes too (d1 d2 their data, 0 for the clock's), and the frame of that
+ * render each belongs to (it can be past the end: the engine works a block ahead), for the port to send it then. */
 void h1_midi_clock(uint8_t status, uint32_t t);
+void h1_midi_song_pos(uint32_t sixteenths);
 void h1_clock_source(uint32_t (*now)(void), uint32_t hz);
-void h1_clock_out(void (*fn)(uint8_t status, uint32_t frame));
+void h1_clock_out(void (*fn)(uint8_t status, uint8_t d1, uint8_t d2, uint32_t frame));
 void h1_master(int level);                       /* where the volume knob stands, 0..1000, every frame. The
                                                   * core shows it (a ring while it turns) and, with EDIT held,
                                                   * takes it as the volume of the instrument in hand */
