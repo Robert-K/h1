@@ -202,7 +202,8 @@ int main(void)
     h1_midi(0xB0, 21, 0);
     to(11, 4);
     h1_midi(0xB0, 22, 0);
-    memcpy(blob, h1_state(&size), size);
+    (void)h1_state(&size);
+    memcpy(blob, h1_state(0), size);
     CHECK(size == 3344u, "a version 9 state is 3344 bytes");
     ((H1State *)(void *)blob)->ninst = 12;
     h1_init(44100);

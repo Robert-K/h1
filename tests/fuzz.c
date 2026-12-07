@@ -335,20 +335,23 @@ static void part_state(int rounds)
     for (k = 1; k < 4; k++) {
         fresh(0);
         h1_encoder(H1_ENC_PRESET, 3 + k);
-        memcpy(odd + k, h1_state(&size), size);
+        (void)h1_state(&size);
+        memcpy(odd + k, h1_state(0), size);
         fresh(0);
         if (h1_state_load(odd + k, size) != 0 || h1_instrument() != 3 + k)
             die("a good state was refused at an odd address", k, h1_instrument(), 0, 0);
     }
     /* what is not this version's is refused and changes nothing */
     fresh(0);
-    memcpy(odd + 1, h1_state(&size), size);
+    (void)h1_state(&size);
+    memcpy(odd + 1, h1_state(0), size);
     odd[1] ^= 1u;
     if (h1_state_load(odd + 1, size) == 0 || h1_state_load(odd + 1, size - 1) == 0 || h1_state_load(0, size) == 0)
         die("a bad state was taken", 0, 0, 0, 0);
     for (n = 0; n < rounds; n++) {
         fresh(n & 1 ? 0xFFFFF000u : 0u);                     /* (the clock's wrap too) */
-        memcpy(odd + 1, h1_state(&size), size);
+        (void)h1_state(&size);
+        memcpy(odd + 1, h1_state(0), size);
         if (n % 3 == 0)
             for (i = 5; i < size; i++) odd[1 + i] = (uint8_t)rnd();          /* all of it */
         else

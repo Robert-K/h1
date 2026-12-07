@@ -89,7 +89,8 @@ int main(void)
     {
         uint32_t size;
         static uint8_t blob[8192];
-        memcpy(blob, h1_state(&size), size);
+        (void)h1_state(&size);
+        memcpy(blob, h1_state(0), size);
         *rate = 3;
         CHECK(h1_state_load(blob, size) == 0 && st.ip[st.inst].lfo[1] == LFO_SYNC + 7, "SYNC saved with the state");
         rate = &st.ip[st.inst].lfo[1];

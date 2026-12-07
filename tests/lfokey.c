@@ -103,7 +103,8 @@ int main(void)
         *rate = LFO_KEY + 77;
         st.layer[0].part = (uint8_t)(1 + st.inst * NALGO);
         st.layer[0].lfo[1] = LFO_KEY + 33;
-        memcpy(blob, h1_state(&size), size);
+        (void)h1_state(&size);
+        memcpy(blob, h1_state(0), size);
         *rate = 3;
         CHECK(h1_state_load(blob, size) == 0 && st.ip[st.inst].lfo[1] == LFO_KEY + 77, "KEY saved with the state");
         CHECK(st.layer[0].lfo[1] == LFO_KEY + 33, "and a layer's KEY kept");
