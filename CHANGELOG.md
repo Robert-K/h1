@@ -87,6 +87,12 @@ the card. A soloed layer's key in the layer view pulses the same way.
 **Room in the flash**: the code that runs from RAM is stored packed and unpacked at start (fm1-base's
 boot_pack), giving back about 34 KB of the app's flash, which was nearly full.
 
+**Faster while a loop plays**: the pictures keep up better over a busy loop, and the sound is the same to the bit.
+Over a six-instrument loop PLUNK went from 14 to 19 frames a second, COZY from 28 to 34, LAVA from 34 to about 40,
+and the other heavy screens up by a tenth to a fifth. An ellipse now works out only the pixels near its edge and
+fills its inside in one run (PLUNK's drum and rings most of all), the reverb's two sides are made on the two cores
+at once, and each instrument goes into the mix and the FX four samples at a time.
+
 **Velocity from the keys** (#82, #47)
 - KEY VEL on the PLAY page has a new first setting, **TOUCH**, and starts on it: the FM-1's own keys play as hard
   as they are pressed, read from the keys with no change to the hardware (fm1-base's lib/touch). The top row's

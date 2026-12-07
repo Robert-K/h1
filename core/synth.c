@@ -6,7 +6,8 @@
 #include "dsp.h"
 
 void fx_init(f32 sr);
-void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, f32 space, f32 bpm);
+void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, f32 space, f32 bpm,
+              int (*c2_run)(void (*fn)(uint32_t), uint32_t arg), int (*c2_wait)(void));
 void fx_tone(f32 z[2][2], int t, f32 *l, f32 *r);
 
 f32 sin_tab[SIN_N + 1];
@@ -2599,22 +2600,29 @@ static void inst_out(int inst, const Blk *b, f32 fade, f32 *bl, f32 *br, f32 *L,
         }
     }
     fx_tone(r->tone, st.ip[inst].fx[3], bl, br);
-    for (n = 0; n < CTRL; n++) {
-        L[n] += bl[n];
-        R[n] += br[n];
-    }
     {
+        /* Four samples at a time, loads before stores: one at a time, each waits out the last one's add. */
         f32 x = (f32)st.ip[inst].fx[2] * 0.01f, e0 = r->es, s0 = r->ss, de, ds;
         r->es += (st.ip[inst].fx[0] * (0.85f / 100.0f) - e0) * 0.276f;
         r->ss += (x * (0.25f + 0.55f * x) - s0) * 0.276f;
         de = (r->es - e0) * (1.0f / (f32)CTRL);
         ds = (r->ss - s0) * (1.0f / (f32)CTRL);
-        for (n = 0; n < CTRL; n++) {
-            f32 m = bl[n] + br[n];
-            e0 += de;
-            s0 += ds;
-            fx_es[n] += m * e0;
-            fx_ss[n] += m * s0;
+        for (n = 0; n < CTRL; n += 4) {
+            f32 a0 = bl[n], a1 = bl[n + 1], a2 = bl[n + 2], a3 = bl[n + 3];
+            f32 b0 = br[n], b1 = br[n + 1], b2 = br[n + 2], b3 = br[n + 3];
+            f32 e1 = e0 + de, e2 = e1 + de, e3 = e2 + de, e4 = e3 + de;
+            f32 s1 = s0 + ds, s2 = s1 + ds, s3 = s2 + ds, s4 = s3 + ds;
+            f32 m0 = a0 + b0, m1 = a1 + b1, m2 = a2 + b2, m3 = a3 + b3;
+            f32 l0 = L[n] + a0, l1 = L[n + 1] + a1, l2 = L[n + 2] + a2, l3 = L[n + 3] + a3;
+            f32 r0 = R[n] + b0, r1 = R[n + 1] + b1, r2 = R[n + 2] + b2, r3 = R[n + 3] + b3;
+            f32 x0 = fx_es[n] + m0 * e1, x1 = fx_es[n + 1] + m1 * e2, x2 = fx_es[n + 2] + m2 * e3, x3 = fx_es[n + 3] + m3 * e4;
+            f32 y0 = fx_ss[n] + m0 * s1, y1 = fx_ss[n + 1] + m1 * s2, y2 = fx_ss[n + 2] + m2 * s3, y3 = fx_ss[n + 3] + m3 * s4;
+            L[n] = l0; L[n + 1] = l1; L[n + 2] = l2; L[n + 3] = l3;
+            R[n] = r0; R[n + 1] = r1; R[n + 2] = r2; R[n + 3] = r3;
+            fx_es[n] = x0; fx_es[n + 1] = x1; fx_es[n + 2] = x2; fx_es[n + 3] = x3;
+            fx_ss[n] = y0; fx_ss[n + 1] = y1; fx_ss[n + 2] = y2; fx_ss[n + 3] = y3;
+            e0 = e4;
+            s0 = s4;
         }
     }
     if (stem_on) {                               /* and into its stem (USB audio) */
@@ -2916,7 +2924,7 @@ static void block(f32 *L, f32 *R)
                 sp = maxf(sp, (f32)st.ip[i].fx[2] * 0.01f);
             }
         }
-        fx_block(L, R, fx_es, fx_ss, fx_time(), e, sp, bpm);
+        fx_block(L, R, fx_es, fx_ss, fx_time(), e, sp, bpm, c2_run, c2_wait);
     }
 
     if (cue_p)

@@ -9,7 +9,8 @@
 #include "../core/internal.h"
 
 void fx_init(f32 sr);
-void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, f32 space, f32 bpm);
+void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, f32 space, f32 bpm,
+              int (*c2_run)(void (*fn)(uint32_t), uint32_t arg), int (*c2_wait)(void));
 
 #define HEAR (44100 / CTRL)                      /* one second of blocks */
 static f32 take[2][HEAR * CTRL];
@@ -22,7 +23,7 @@ static void fx(f32 *l, f32 *r, InstParams *ip)    /* one instrument, sent at its
         es[n] = (l[n] + r[n]) * 0.85f * (f32)ip->fx[0] * 0.01f;
         ss[n] = 0.0f;
     }
-    fx_block(l, r, es, ss, ip->fx[1], (f32)ip->fx[0] * 0.01f, 0.0f, 120.0f);
+    fx_block(l, r, es, ss, ip->fx[1], (f32)ip->fx[0] * 0.01f, 0.0f, 120.0f, 0, 0);
 }
 
 static void silence(InstParams *ip, long blocks)

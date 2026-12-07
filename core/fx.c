@@ -20,7 +20,9 @@ static const uint16_t AP_LEN[NAP] = {556, 441};
 #define REV_TOTAL ((1116 + 1188 + 1277 + 1356) * 2 + NCOMB * STEREO_SPREAD + (556 + 441) * 2 + NAP * STEREO_SPREAD)
 static int16_t rev_buf[REV_TOTAL] H1_POOL;
 static int16_t *comb_b[2][NCOMB], *ap_b[2][NAP];
-static uint16_t comb_n[2][NCOMB], ap_n[2][NAP], comb_i[2][NCOMB], ap_i[2][NAP];
+static uint16_t comb_i[2][NCOMB], ap_i[2][NAP];
+#define COMB_N(c, i) (COMB_LEN[i] + (c) * STEREO_SPREAD)
+#define AP_N(c, i) (AP_LEN[i] + (c) * STEREO_SPREAD)
 static f32 comb_f[2][NCOMB];
 
 static uint32_t rev_idle;
@@ -52,13 +54,11 @@ void fx_init(f32 sr)
     for (c = 0; c < 2; c++) {
         for (i = 0; i < NCOMB; i++) {
             comb_b[c][i] = p;
-            comb_n[c][i] = (uint16_t)(COMB_LEN[i] + c * STEREO_SPREAD);
-            p += comb_n[c][i];
+            p += COMB_N(c, i);
         }
         for (i = 0; i < NAP; i++) {
             ap_b[c][i] = p;
-            ap_n[c][i] = (uint16_t)(AP_LEN[i] + c * STEREO_SPREAD);
-            p += ap_n[c][i];
+            p += AP_N(c, i);
         }
     }
 }
@@ -119,11 +119,24 @@ static inline void ap_run(int16_t *buf, uint32_t len, uint16_t *ki, f32 *acc)
     *ki = (uint16_t)k;
 }
 
-void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, f32 space, f32 bpm)
+/* The reverb's two sides share nothing: the right one goes to the second core while this one makes the left. */
+static struct { const f32 *in, *rm; f32 *o[2]; } rj;
+
+static void rev_side(uint32_t c)
+{
+    int i;
+    for (i = 0; i < NCOMB; i++)
+        comb_run(comb_b[c][i], COMB_N(c, i), &comb_i[c][i], &comb_f[c][i], rj.in, rj.rm, rj.o[c]);
+    for (i = 0; i < NAP; i++)
+        ap_run(ap_b[c][i], AP_N(c, i), &ap_i[c][i], rj.o[c]);
+}
+
+void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, f32 space, f32 bpm,
+              int (*c2_run)(void (*fn)(uint32_t), uint32_t arg), int (*c2_wait)(void))
 {
     static const f32 DIV[8] = {0.125f, 0.25f, 1.0f / 3.0f, 0.5f, 0.75f, 1.0f, 1.5f, 2.0f};   /* in beats */
     f32 fb, tgt, wet, room, er[CTRL];
-    int n, c, i;
+    int n, on2;
 
     /* ECHO */
     fb = echo > 0.0f ? 0.22f + 0.56f * echo : 0.0f;
@@ -181,12 +194,14 @@ void fx_block(f32 *l, f32 *r, const f32 *es, const f32 *ss, int time, f32 echo, 
         rev_idle = fed > 1e-9f ? 0u : rev_idle + 1u;
         if (rev_idle > REV_TAIL)
             return;
-        for (c = 0; c < 2; c++) {
-            for (i = 0; i < NCOMB; i++)
-                comb_run(comb_b[c][i], comb_n[c][i], &comb_i[c][i], &comb_f[c][i], in, rm, o[c]);
-            for (i = 0; i < NAP; i++)
-                ap_run(ap_b[c][i], ap_n[c][i], &ap_i[c][i], o[c]);
-        }
+        rj.in = in;
+        rj.rm = rm;
+        rj.o[0] = o[0];
+        rj.o[1] = o[1];
+        on2 = c2_run && c2_run(rev_side, 1);
+        rev_side(0);
+        if (!on2 || c2_wait() != 0)
+            rev_side(1);
         for (n = 0; n < CTRL; n++) {
             l[n] += o[0][n] * 2.2f;
             r[n] += o[1][n] * 2.2f;

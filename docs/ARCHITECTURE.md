@@ -38,7 +38,8 @@ interrupt (`base/docs/SECOND-CORE.md`). `h1_two_cores(run, wait)` tells the core
 The engine then renders a part's voices half on each: a voice's control block (`voice_block`: its
 envelope, its glide, the instrument's `render`) touches the voice and its own buffer in `vt` and
 nothing else, so the second core takes every other voice while the first does the rest, and the
-first mixes them afterwards in voice order. The sound is the same to the bit as on one core.
+first mixes them afterwards in voice order. The sound is the same to the bit as on one core. The reverb's two
+sides share nothing either: the second core makes the right one while the first makes the left (`rev_side` in `fx.c`).
 `tests/cores.c` plays everything on one core and on two (a real thread) and compares.
 
 What that asks of an instrument: `render` may write the voice it is given and its output, and read

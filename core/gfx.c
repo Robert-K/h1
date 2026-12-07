@@ -191,7 +191,7 @@ void g_ring(f32 cx, f32 cy, f32 r, f32 w, f32 a)
 void g_ellipse(f32 cx, f32 cy, f32 rx, f32 ry, f32 w, f32 a)
 {
     int y0, y1, x0, x1, x, y;
-    f32 pad, irx2, iry2, h;
+    f32 pad, irx2, iry2, h, t, rmin, fo2, fi2;
     G_POLL();
     if (rx <= 0.05f || ry <= 0.05f) {
         if (rx > 0.05f)
@@ -206,15 +206,41 @@ void g_ellipse(f32 cx, f32 cy, f32 rx, f32 ry, f32 w, f32 a)
     pad = h + 1.0f;
     irx2 = 1.0f / (rx * rx);
     iry2 = 1.0f / (ry * ry);
+    /* The gradient below is between f / max(rx, ry) and f / min(rx, ry) long, so |d| >= |f - 1| * min(rx, ry):
+     * past fo nothing is covered, and short of fi a ring covers nothing and a filled one covers all of it. Only
+     * the rows' runs between the two are worked out pixel by pixel. (0.05: well over the float error in d.) */
+    t = (w <= 0.0f ? 0.5f : h + 0.5f) + 0.05f;
+    rmin = rx < ry ? rx : ry;
+    fo2 = (1.0f + t / rmin) * (1.0f + t / rmin);
+    fi2 = t < rmin ? (1.0f - t / rmin) * (1.0f - t / rmin) : 0.0f;
     y0 = imax(0, ifloor(cy - ry - pad));
     y1 = imin(FB_H - 1, ifloor(cy + ry + pad) + 1);
     x0 = imax(0, ifloor(cx - rx - pad));
     x1 = imin(FB_W - 1, ifloor(cx + rx + pad) + 1);
     for (y = y0; y <= y1; y++) {
-        f32 dy = (f32)y - cy;
-        for (x = x0; x <= x1; x++) {
-            f32 dx = (f32)x - cx;
-            f32 f2 = dx * dx * irx2 + dy * dy * iry2, f, g2, d;
+        f32 dy = (f32)y - cy, v = dy * dy * iry2, ho, hi;
+        int xa, xb, ia = 1, ib = 0;
+        if (v >= fo2)
+            continue;
+        ho = rx * sqrtfx(fo2 - v) + 1.0f;
+        xa = imax(x0, ifloor(cx - ho));
+        xb = imin(x1, ifloor(cx + ho) + 1);
+        hi = v < fi2 ? rx * sqrtfx(fi2 - v) - 1.0f : 0.0f;
+        if (hi > 0.0f) {
+            ia = ifloor(cx - hi) + 1;
+            ib = ifloor(cx + hi);
+        }
+        for (x = xa; x <= xb; x++) {
+            f32 dx, f2, f, g2, d;
+            if (x >= ia && x <= ib) {
+                if (w <= 0.0f)
+                    for (; x <= ib && x <= xb; x++)
+                        put(x, y, 256);
+                x = ib;
+                continue;
+            }
+            dx = (f32)x - cx;
+            f2 = dx * dx * irx2 + dy * dy * iry2;
             if (w <= 0.0f && f2 < 0.5f) {      /* well inside a filled one */
                 put(x, y, 256);
                 continue;
