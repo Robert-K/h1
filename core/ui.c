@@ -389,24 +389,27 @@ static uint32_t lay_heard(void)                  /* bit k: layer k + 1 is there 
     return solo ? solo : have & ~mute;
 }
 
-static uint32_t solo_keys(void)
+/* level 2: lit, 1: mid, 0: dim */
+static uint32_t layview_keys(int level)
 {
-    uint32_t m = 0;
+    uint32_t have = 0, solo = 0, busy = 0, heard = lay_heard(), at[3], m = 0;
+    f32 a = slot_pulse(), act[NLAYER];
     int i;
+    eng_layer_act(act);
     for (i = 0; i < NLAYER; i++)
-        if (st.layer[i].part && (st.layer[i].rsv[1] & LAY_SOLO))
+        if (st.layer[i].part) {
+            have |= 1u << i;
+            if (st.layer[i].rsv[1] & LAY_SOLO) solo |= 1u << i;
+            if (act[i] > 0.25f) busy |= 1u << i;
+        }
+    at[2] = heard & busy;
+    at[1] = heard & ~busy & ~solo;
+    at[0] = have & ~heard;
+    at[a > 0.7f ? 2 : a > 0.25f ? 1 : 0] |= solo & ~busy;
+    for (i = 0; i < NLAYER; i++)
+        if (at[level] >> i & 1u)
             m |= 1u << WHITE_KEY[i];
     return m;
-}
-
-static uint32_t layview_leds(void)
-{
-    uint32_t m = 0, heard = lay_heard();
-    int i;
-    for (i = 0; i < NLAYER; i++)
-        if (heard >> i & 1u)
-            m |= 1u << WHITE_KEY[i];
-    return slot_pulse() > 0.7f ? m : m & ~solo_keys();
 }
 
 static APART void lv_toast(int k, const char *what)
@@ -761,6 +764,8 @@ static APART void draw_layview(void)
     uint32_t heard = lay_heard();
     int i;
     char b[4], b2[16];
+    f32 act[NLAYER];
+    eng_layer_act(act);
     g_mode(G_PAINT);
     g_rect(4.0f, 30.0f, 232.0f, 178.0f, 0.0f);
     g_mode(G_MAX);
@@ -777,6 +782,8 @@ static APART void draw_layview(void)
         f32 x = 10.0f + (f32)(i & 3) * 56.0f, y = 54.0f + (f32)(i >> 2) * 37.0f, a;
         int on = (int)(heard >> i & 1u);
         a = !l->part ? 0.2f : (on ? 1.0f : 0.4f);
+        if (on && act[i] > 0.01f)
+            g_rect(x, y, 50.0f, 30.0f, 0.35f * act[i]);
         g_line(x, y, x + 50.0f, y, i == lv_key ? 3.0f : 1.4f, a);
         put_i(b, i + 1);
         g_text(x, y + 4.0f, b, 9.0f, 1.2f, a, 0);
@@ -2170,7 +2177,7 @@ uint32_t h1_key_leds(void)
     if (batt_view())
         return batt_keys();
     if (layview_on())
-        return layview_leds();
+        return layview_keys(2);
     if (slot_view())
         return slot_keys(slot_used() & ~(slot_cur >= 0 && slot_pulse() <= 0.7f ? 1u << slot_cur : 0u));
     if (tempo_hand())                            /* the tap key, on the beat */
@@ -2191,8 +2198,6 @@ uint32_t h1_key_leds(void)
 
 uint32_t h1_key_dim(void)
 {
-    uint32_t m = 0, have = 0;
-    int i;
     if (batt_view())
         return whites(NLAYER) & ~batt_keys() & ~batt_mid();
     if (slot_view())                             /* the empty slots: the keys there are, unlit */
@@ -2200,14 +2205,7 @@ uint32_t h1_key_dim(void)
                          (slot_cur >= 0 && slot_pulse() <= 0.25f ? 1u << slot_cur : 0u));
     if (!layview_on())
         return (1u << H1_NKEYS) - 1u;
-    for (i = 0; i < NLAYER; i++)
-        if (st.layer[i].part)
-            have |= 1u << i;
-    have &= ~lay_heard();
-    for (i = 0; i < NLAYER; i++)
-        if (have >> i & 1u)
-            m |= 1u << WHITE_KEY[i];
-    return slot_pulse() <= 0.25f ? m | solo_keys() : m;
+    return layview_keys(0);
 }
 
 uint32_t h1_button_leds(void)
@@ -2237,10 +2235,10 @@ uint32_t h1_key_mid(void)
     f32 a = slot_pulse();
     if (batt_view())
         return batt_mid();
+    if (layview_on())
+        return layview_keys(1);
     if (a <= 0.25f || a > 0.7f)
         return 0;
-    if (layview_on())
-        return solo_keys();
     return slot_view() && slot_cur >= 0 ? slot_keys(1u << slot_cur) : 0u;
 }
 

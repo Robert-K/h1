@@ -3152,6 +3152,32 @@ SMALL void eng_init(uint32_t sample_rate)
 }
 
 /* ---- for the main loop ------------------------------------------------------------------ */
+static int lay_heard_as(int part, int lay, int seq)
+{
+    int i;
+    if (lay || seq)
+        return lay >= 1 && lay <= NLAYER && st.layer[lay - 1].part == part ? lay : 0;
+    for (i = 0; i < NLAYER; i++)
+        if (st.layer[i].open && st.layer[i].part == part)
+            return i + 1;
+    return 0;
+}
+
+void eng_layer_act(f32 *act)
+{
+    int i, l;
+    for (i = 0; i < NLAYER; i++)
+        act[i] = 0.0f;
+    for (i = 0; i < NVOICE; i++) {
+        const Voice *v = &voices[i];
+        f32 e;
+        if (!v->stage || !(l = lay_heard_as(v->part, v->lay, v->seq)))
+            continue;
+        e = v->env * (f32)v->vel * (1.0f / 127.0f);
+        act[l - 1] = maxf(act[l - 1], maxf(exp2fx(-10.0f * v->age), 0.5f * e * e));
+    }
+}
+
 void eng_snapshot(Vis *vis)
 {
     int i;
