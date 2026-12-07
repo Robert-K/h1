@@ -126,7 +126,7 @@ void h1_loop_saved(void);
 /* The song (0.3.3): the sequencer's settings, the steps and the layers, as a blob to save right after the loop's
  * in the same record, so they keep while the loop plays (the state waits for silence). h1_loop_load takes the two
  * together and the loop's alone; dirty() moves with the song too, and h1_song is called with h1_loop for a save. */
-#define H1_SONG_MAX 2352u
+#define H1_SONG_MAX 2384u
 const void *h1_song(uint32_t *size);
 /* Slots: H1_NSLOT places the port keeps the whole device in: the loop, its song and the state. used: bit i, slot i
  * holds one. get: slot i's record, the three blobs put gave one after the other, or 0; load 1 when it is to be

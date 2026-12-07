@@ -46,6 +46,11 @@ seconds it still asks `TAP REC: CLEAR ALL`. Without LAYERS, the lot, as before.
 when PLAY is let go, so a layer's volume is a key and SELECT, with the FM-1 in both hands. A tap of PLAY still
 stops and starts; hold it again, or press any other button, and the view closes.
 
+**SONG's parts their own length**: each layer keeps the length of its take, and a part plays as long as the
+longest layer it lets be heard, the shorter ones repeating under it: a part of a 2-bar drum layer is 2 bars,
+though the loop is 16. Recording over the song, the loop runs its whole length. A loop saved before keeps its
+parts the loop's length. With CLOCK IN, a song position lands in the part it falls in.
+
 **The LFO page** draws its LFO right of the title: a cycle of SHAPE, as tall as DEPTH, and a dot riding it where
 the LFO is now, at its RATE.
 

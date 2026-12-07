@@ -340,16 +340,32 @@ static uint32_t loop_saved_gen, loop_given_gen;
 /* The song (0.3.3): what goes with the loop besides its notes, the sequencer's settings, the steps and the
  * layers, saved with it in its record (h1_song). The state holds them too, but the state is saved only once
  * nothing sounds, so a pattern or a layer made while the loop played was lost at a power-off (#39, #71). */
-#define SONG_MAGIC 0x47533148u                   /* "H1SG" */
+#define SONG_MAGIC 0x4C533148u                   /* "H1SL" */
+#define SONG_MAGIC0 0x47533148u                  /* "H1SG": 0.3.3's and 0.4.0's, the layers' lengths not in it */
 static const struct { uint8_t *p; uint16_t n; } song_parts[] = {
     {st.seq, sizeof st.seq}, {&st.steps[0][0], sizeof st.steps}, {&st.step_part[0][0], sizeof st.step_part},
     {&st.step_vel[0][0], sizeof st.step_vel}, {&st.step_lay[0][0], sizeof st.step_lay},
     {(uint8_t *)st.layer, sizeof st.layer},
     {(uint8_t *)&songp, sizeof songp},           /* (0.4.0: SONG's parts; a 0.3.3 record ends before them) */
+    {(uint8_t *)lay_len, sizeof lay_len},
 };
 #define SONG_N0 (4u + sizeof st.seq + 4u * sizeof st.steps + sizeof st.layer)
-#define SONG_N (SONG_N0 + sizeof songp)
+#define SONG_N1 (SONG_N0 + sizeof songp)
+#define SONG_N (SONG_N1 + sizeof lay_len)
 typedef char song_is_h1s[SONG_N == H1_SONG_MAX && sizeof songp == 36u ? 1 : -1];
+
+static uint32_t song_size(const uint8_t *b, uint32_t at, uint32_t size)   /* the song's record at b + at: its size, 0 none */
+{
+    uint32_t m;
+    if (size < at + SONG_N0)
+        return 0;
+    m = (uint32_t)b[at] | (uint32_t)b[at + 1] << 8 | (uint32_t)b[at + 2] << 16 | (uint32_t)b[at + 3] << 24;
+    if (m == SONG_MAGIC)
+        return size >= at + SONG_N ? SONG_N : 0;
+    if (m == SONG_MAGIC0)
+        return size >= at + SONG_N1 ? SONG_N1 : SONG_N0;
+    return 0;
+}
 
 static uint32_t song_hash(void)                  /* FNV-1a: it moves when any of it does */
 {
@@ -409,13 +425,13 @@ int h1_loop_load(const void *blob, uint32_t size)
     const uint8_t *b = (const uint8_t *)blob;
     uint32_t at = size >= 12u ? 12u + 8u * ((uint32_t)b[6] | (uint32_t)b[7] << 8) : size, i;
     int r;
-    uint32_t np = sizeof song_parts / sizeof song_parts[0];
+    uint32_t np = sizeof song_parts / sizeof song_parts[0], sn = song_size(b, at, size);
     songp.on = songp.n = 0;
     songp.known = 0;
-    if (size >= at + SONG_N0 && b[at] == (uint8_t)SONG_MAGIC && b[at + 1] == (uint8_t)(SONG_MAGIC >> 8)
-        && b[at + 2] == (uint8_t)(SONG_MAGIC >> 16) && b[at + 3] == (uint8_t)(SONG_MAGIC >> 24)) {
-        if (size < at + SONG_N)
-            np--;                                /* (0.3.3's: no parts) */
+    for (i = 0; i < NLAYER; i++)
+        lay_len[i] = 0;
+    if (sn) {
+        np -= sn == SONG_N ? 0u : sn == SONG_N1 ? 1u : 2u;
         for (at += 4u, i = 0; i < np; at += song_parts[i].n, i++)
             bytes(song_parts[i].p, b + at, song_parts[i].n);
         song_tidy();                             /* (the record's song before its notes: they name its layers) */
@@ -431,8 +447,7 @@ uint32_t h1_song_layers(const void *blob, uint32_t size, uint16_t *muted)
     const uint8_t *b = (const uint8_t *)blob, *l;
     uint32_t at = size >= 12u ? 12u + 8u * ((uint32_t)b[6] | (uint32_t)b[7] << 8) : size, have = 0, i;
     *muted = 0;
-    if (size < at + SONG_N0 || b[at] != (uint8_t)SONG_MAGIC || b[at + 1] != (uint8_t)(SONG_MAGIC >> 8)
-        || b[at + 2] != (uint8_t)(SONG_MAGIC >> 16) || b[at + 3] != (uint8_t)(SONG_MAGIC >> 24))
+    if (!song_size(b, at, size))
         return 0;
     l = b + at + 4u + sizeof st.seq + 4u * sizeof st.steps;
     for (i = 0; i < NLAYER; i++, l += sizeof(Layer))
@@ -456,15 +471,15 @@ SMALL void slot_take(const void *blob, uint32_t size)
         eng_init(0);
         songp.on = songp.n = 0;
         songp.known = 0;
+        for (at = 0; at < NLAYER; at++)
+            lay_len[at] = 0;
         song_saved = ~song_hash();               /* (the ring keeps the empty loop through a power-off) */
         return;
     }
     at = size >= 12u ? 12u + 8u * ((uint32_t)b[6] | (uint32_t)b[7] << 8) : size;
     if (at > size)
         at = size;
-    if (size >= at + SONG_N0 && b[at] == (uint8_t)SONG_MAGIC && b[at + 1] == (uint8_t)(SONG_MAGIC >> 8)
-        && b[at + 2] == (uint8_t)(SONG_MAGIC >> 16) && b[at + 3] == (uint8_t)(SONG_MAGIC >> 24))
-        sn = size >= at + SONG_N ? SONG_N : SONG_N0;
+    sn = song_size(b, at, size);
     if (size > at + sn && state_take(b + at + sn, size - at - sn) == 0)
         eng_init(0);
     h1_loop_load(b, at + sn);

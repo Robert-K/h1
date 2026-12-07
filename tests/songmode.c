@@ -3,7 +3,8 @@
  *
  *   with PLAY held (LAYERS on): OCT+ makes a part of the layers heard now, OCT- takes the last one off, EDIT
  *   turns the song on and off. On, the loop plays a part a pass, the last back to the first. The parts are
- *   saved with the loop, a 0.3.3 record (no parts) still loads, CLEAR ALL clears them. */
+ *   saved with the loop with each layer's length, a part plays as long as its longest layer, records from 0.3.3
+ *   (no parts) and 0.4.0 (no lengths) still load, CLEAR ALL clears them. */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -46,7 +47,8 @@ int main(void)
 {
     static uint8_t blob[H1_LOOP_MAX + H1_SONG_MAX], old[H1_LOOP_MAX + H1_SONG_MAX];
     const uint8_t *p;
-    uint32_t n, ns;
+    uint32_t n, ns, sp;
+    uint16_t len[NLAYER];
     double e1, e2;
     int i, part0;
     h1_init(44100);
@@ -112,16 +114,56 @@ int main(void)
     memcpy(old, blob, n + ns);
     tap(H1_BTN_PLAY);                            /* (stop) */
     go(200);
+    CHECK(lay_len[0] && lay_len[0] == lay_len[1], "each layer has its take's length, the loop's");
+    memcpy(len, lay_len, sizeof len);
     songp.on = songp.n = 0;
+    memset(lay_len, 0, sizeof lay_len);
     CHECK(h1_loop_load(blob, n + ns) == 0, "the record loads");
     CHECK(songp.on && songp.n == 2 && songp.mask[1] == 3 && songp.known == 3, "with its parts");
-    CHECK(h1_loop_load(old, n + ns - (uint32_t)sizeof songp) == 0, "a 0.3.3 record loads");
+    CHECK(!memcmp(lay_len, len, sizeof len), "and its layers' lengths");
+    sp = n + ns - (uint32_t)sizeof lay_len - (uint32_t)sizeof songp;
+    old[n] = 'H'; old[n + 1] = '1'; old[n + 2] = 'S'; old[n + 3] = 'G';
+    CHECK(h1_loop_load(old, sp + (uint32_t)sizeof songp) == 0, "a 0.4.0 record loads");
+    CHECK(songp.on && songp.n == 2 && songp.mask[1] == 3, "with its parts");
+    CHECK(!lay_len[0] && !lay_len[1], "its layers the whole loop's");
+    st.layer[0].part = 0;
+    CHECK(h1_loop_load(old, sp) == 0, "a 0.3.3 record loads");
     CHECK(!songp.on && songp.n == 0 && songp.known == 0, "with no parts");
-    h1_loop_load(blob, n + ns);
-    old[n + ns - sizeof songp + 1] = 200;        /* (n out of range) */
+    CHECK(st.layer[0].part != 0, "and its layers");
+    h1_loop_load(blob, n + ns - 1);
+    CHECK(songp.n == 0, "a record cut short has no song");
+    memcpy(old, blob, n + ns);
+    old[sp + 1] = 200;                           /* (n out of range) */
     h1_loop_load(old, n + ns);
     CHECK(songp.n == 0 && !songp.on, "a bad count of parts is none");
     h1_loop_load(blob, n + ns);
+
+    /* ---- a part as long as its longest layer; made shorter mid-pass, the loop keeps its place ---- */
+    lay_len[0] = (uint16_t)(len[0] / 2);
+    songp.mask[0] = 1;
+    songp.mask[1] = 3;
+    tap(H1_BTN_PLAY);
+    go(100);
+    CHECK(eng_song_part() == 0, "the first part");
+    {
+        f32 hi = 0.0f;
+        for (i = 0; i < 300 && eng_song_part() == 0; i++) {
+            go(10);
+            if (eng_song_part() == 0 && pos() > hi)
+                hi = pos();
+        }
+        CHECK(eng_song_part() == 1 && hi > 0.9f, "a half-length layer alone: half the loop, then the next part");
+        for (i = 0; i < 300 && pos() < 0.75f; i++)
+            go(10);
+        st.layer[0].rsv[1] |= LAY_SOLO;          /* (the half-length layer soloed at three quarters) */
+        go(20);
+        CHECK(eng_song_part() == 1, "the part made shorter does not move the song on");
+        CHECK(pos() > 0.4f && pos() < 0.7f, "it goes on a quarter of the loop into the shorter part");
+        st.layer[0].rsv[1] &= (uint8_t)~LAY_SOLO;
+    }
+    tap(H1_BTN_PLAY);
+    go(200);
+    memcpy(lay_len, len, sizeof len);
 
     /* ---- clearing a layer drops it from the parts; CLEAR ALL drops the song ---- */
     eng_post(EV_CLEAR_LAY, 2);

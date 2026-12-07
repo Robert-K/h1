@@ -111,7 +111,7 @@ typedef struct Layer {
 #define LAY_SOLO 2u
 
 /* SONG (0.4.0): parts made of the layers. Each part is the layers it lets be heard; with the song on, the
- * loop plays one part a pass and goes on to the next as it comes round, the last back to the first. A layer
+ * parts play one after another, each as long as its longest layer (lay_len), the last back to the first. A layer
  * that was not there when any part was made (known) plays through all of them. Saved with the loop. */
 #define NSONG 16
 typedef struct SongParts {
@@ -120,6 +120,7 @@ typedef struct SongParts {
     uint16_t mask[NSONG];        /* bit l - 1: layer l is heard in that part */
 } SongParts;
 extern SongParts songp;
+extern uint16_t lay_len[NLAYER];   /* each layer's take, in ticks; 0 the whole loop's (a record from before them) */
 
 typedef struct H1Old {           /* what versions 4 to 8 saved: only its offsets are used, nothing is read through it */
     uint32_t magic;

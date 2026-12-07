@@ -246,7 +246,7 @@ to a DAW. Hold both again to go back. It's never kept, so the FM-1 always starts
 | hold REC | Clear the loop or the pattern. With LAYERS on: clear the newest layer of the instrument in hand (`LAYER 3 CLEARED`), and each hold after the one before it, till none is left. Keep holding to three seconds and the screen asks `TAP REC: CLEAR ALL`: tap REC within three seconds to clear everything, or any other button to keep it |
 | hold PLAY | With LAYERS on: the layer view. The white keys are the layers: tap one to mute it, hold one to solo it, hold one and turn SELECT for its volume, hold one and press REC to clear it. A quick tap of PLAY still stops and starts |
 | hold PLAY longer | With LAYERS on: past about half a second the view's corners are marked, and the view stays when PLAY is let go, so PLAY needn't be held for any of the above. A tap of PLAY still stops and starts; hold PLAY again (it closes as the hold passes the same mark) or press any other button to close it |
-| hold PLAY, press OCT+ / OCT- / EDIT | SONG: OCT+ makes a part of the layers heard now (up to 16), OCT- takes the last part off, EDIT turns the song on and off. On, the loop plays one part a pass, in order, round and round |
+| hold PLAY, press OCT+ / OCT- / EDIT | SONG: OCT+ makes a part of the layers heard now (up to 16), OCT- takes the last part off, EDIT turns the song on and off. On, the parts play in order, round and round, each as long as its longest layer |
 | hold HOME | Silence everything, and show the battery on the white keys while you hold it: they light from the left, four keys a bar (a quarter lit is the last bar). On USB power a light sweeps across them, trailing off, again and again. The keys go back as soon as you let go. The same shows when the FM-1 starts: two seconds, or one sweep on USB power. On the last bar the screen says `BATTERY LOW`, again every five minutes until it's charged |
 | hold OCT − and OCT + | USB host for a keyboard, or back to the computer (a tap of both is the middle octave) |
 | SAVE | Save the settings now, even while a tail still rings (`SAVED`). They also save by themselves once nothing sounds |
@@ -342,8 +342,11 @@ and MAX VOL come with the slot. Loading an empty slot starts from scratch.
 
 **SONG** makes parts of the layers and plays them one after another. In the layer view (PLAY held),
 mute the layers a part should leave out and press OCT+: that is a part. Make up to sixteen, then press
-EDIT to turn the song on. The loop plays one part a pass, the next as it comes round, and the last goes
-back to the first. OCT- takes the last part off. The view's title says `SONG 2/4` while it plays. With
+EDIT to turn the song on. The parts play one after another, and the last goes back to the first. Each
+layer keeps the length of its take, and a part is as long as the longest layer it plays, the shorter ones
+repeating under it: a part with only a 2-bar drum layer plays 2 bars, even when the next brings in a 16-bar
+melody. A loop saved before this keeps every part the loop's length. While you record over the song, the
+loop runs its whole length. OCT- takes the last part off. The view's title says `SONG 2/4` while it plays. With
 the song on, the part says what is heard (a solo still wins); a layer recorded after the parts were
 made plays in all of them. The parts are saved with the loop, and CLEAR ALL clears them. In STEP the
 same, a part a time round the pattern.

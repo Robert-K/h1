@@ -638,6 +638,7 @@ static uint8_t rec_part[128], rec_lay[128];      /* where each note held in a ta
 static uint32_t rec_open[4];                     /* notes whose note-on went in and whose note-off has room kept */
 static int nopen;
 
+static volatile f32 loop_pos, loop_len = 768.0f;
 static f32 take_len, take_left;                 /* a short take (take_fit): its length, what is left of it */
 static int free_take;                            /* a FREE first take whose length is still open */
 static int free_dub;                             /* a FREE take over a loop: the loop repeated out as it passes the end */
@@ -652,8 +653,11 @@ static void rec_forget(void)
     nopen = 0;
     free_take = 0;
     if (take_left > 0.0f || free_dub)                       /* (a short take given up: its notes stay, once, as recorded) */
-        for (i = 0; i < nlev; i++)
+        for (i = 0; i < nlev; i++) {
+            if (lev[i].rsv == TAKE_TAG && lev[i].lay >= 1 && lev[i].lay <= NLAYER)
+                lay_len[lev[i].lay - 1] = (uint16_t)loop_len;
             lev[i].rsv = 0;
+        }
     take_len = take_left = 0.0f;
     free_dub = 0;
     free_first = -1.0f;
@@ -708,6 +712,7 @@ static void layers_close(void)
     int i;
     for (i = 0; i < NLAYER; i++)
         if (st.layer[i].open) {
+            lay_len[i] = (uint16_t)(take_len > 0.0f ? take_len : loop_len);
             layer_snap(&st.layer[i]);
             st.layer[i].open = 0;
         }
@@ -720,6 +725,7 @@ static void song_drop(int i)
 {
     int j;
     songp.known &= (uint16_t)~(1u << i);
+    lay_len[i] = 0;
     for (j = 0; j < NSONG; j++)
         songp.mask[j] &= (uint16_t)~(1u << i);
 }
@@ -812,7 +818,6 @@ static f32 lay_gain(int lay)
     return c * c;
 }
 static volatile int loop_state = LOOP_EMPTY;
-static volatile f32 loop_pos, loop_len = 768.0f;
 static uint32_t loop_held[4];
 static f32 click_env, click_ph, click_ph2, click_f, click_pe, click_lp, click_amp;
 static f32 sub_l, sub_r;                         /* what is below hearing in the mix, to take off it */
@@ -932,6 +937,34 @@ static void loop_release(void)
         }
 }
 
+/* SONG: a part is as long as the longest layer it lets be heard, as each layer's take was long */
+uint16_t lay_len[NLAYER];
+static uint32_t have_gen = ~0u, lay_have;
+static volatile f32 play_end = 768.0f;
+static f32 part_end(void)
+{
+    uint32_t m = 0;
+    int i;
+    uint32_t len = (uint32_t)loop_len;
+    if (!songp.on || !songp.n || loop_state != LOOP_PLAY || !layers() || !nlev)
+        return loop_len;
+    if (have_gen != loop_gen) {
+        have_gen = loop_gen;
+        lay_have = 0;
+        for (i = 0; i < nlev; i++)
+            lay_have |= 1u << (lev[i].lay <= NLAYER ? lev[i].lay : 0);
+    }
+    for (i = 0; i <= NLAYER; i++)
+        if ((lay_have >> i & 1u) && !lay_hush(i)) {
+            uint32_t l = i ? lay_len[i - 1] : 0u;
+            if (!l || l >= len)
+                return loop_len;
+            if (l > m)
+                m = l;
+        }
+    return m ? (f32)m : loop_len;
+}
+
 static void loop_play_range(f32 a, f32 b)
 {
     int i;
@@ -965,7 +998,7 @@ static void dub_finish(void);
 static f32 free_cap(void);
 static void loop_tick(f32 dticks)
 {
-    f32 a, b;
+    f32 a, b, end;
     int i, s = loop_state;
     if (s != LOOP_REC && s != LOOP_PLAY && s != LOOP_DUB)
         return;
@@ -988,15 +1021,17 @@ static void loop_tick(f32 dticks)
             take_left = loop_len - a;
         }
     }
+    end = part_end();
     if (s != LOOP_REC)
-        loop_play_range(a, b);
+        loop_play_range(a, b < end ? b : end);
     if (s == LOOP_DUB && take_left > 0.0f && (take_left -= dticks) <= 0.0f) {
         loop_pos = b < loop_len ? b : b - loop_len;   /* (the take's end, where its held notes end) */
         take_close();
     }
     click_run(b, s == LOOP_PLAY ? click_mode() == CLICK_ON : click_mode() != CLICK_OFF);
-    if (b >= loop_len) {
-        b -= loop_len;
+    if (b >= end) {
+        int cut = a >= end;                      /* (the part made shorter under it: on in the bar it is in) */
+        b = cut ? b - (f32)ifloor(b / end) * end : b - end;
         loop_release();
         for (i = 0; i < nlev; i++)
             lev[i].on &= 0x7F;
@@ -1006,10 +1041,15 @@ static void loop_tick(f32 dticks)
             layers_close();
         }
         click_at = -1;
-        song_next();                             /* SONG: the next part, as it comes round */
-        loop_play_range(0.0f, b);
+        if (cut)
+            loop_play_range(b > dticks ? b - dticks : 0.0f, b);
+        else {
+            song_next();                         /* SONG: the next part, as it comes round */
+            loop_play_range(0.0f, b);
+        }
     }
     loop_pos = b;
+    play_end = part_end();
 }
 
 static int arp_recorded(void);
@@ -1074,9 +1114,17 @@ static void loop_record(int note, int on, int vel)
  * out over the loop (a 2-bar drum under 16 bars). Bars are powers of two, so one always divides the other;
  * a meter changed since (no whole number of takes in the loop) leaves the take as long as the loop. */
 
+static void lay_len_keep(void)
+{
+    int i;
+    for (i = 0; i < NLAYER; i++)
+        if (st.layer[i].part && !st.layer[i].open && !lay_len[i])
+            lay_len[i] = (uint16_t)loop_len;
+}
 static void loop_extend(f32 want)               /* every event again, a loop's length on, out to want */
 {
     int n0 = nlev, k, i, copies = (int)(want / loop_len + 0.5f);
+    lay_len_keep();
     for (k = 1; k < copies; k++)
         for (i = 0; i < n0; i++) {
             if (nlev + nopen + 1 > NLEV) {
@@ -1147,10 +1195,10 @@ static void take_close(void)                     /* a short take, its length up:
             d->tick = (uint16_t)t;
         }
     }
+    layers_close();
     take_len = take_left = 0.0f;
     loop_state = LOOP_PLAY;
     rec_forget();
-    layers_close();
     loop_gen++;
 }
 
@@ -1221,6 +1269,7 @@ static void dub_extend(void)
 {
     int n0 = nlev, i;
     f32 from = loop_len - free_base;
+    lay_len_keep();
     for (i = 0; i < n0; i++)
         if (lev[i].rsv != TAKE_TAG && (f32)lev[i].tick >= from) {
             if (nlev + nopen + 1 > NLEV) {
@@ -2019,11 +2068,19 @@ static void handle(uint32_t e)
             if (st.seq[0] == SEQ_STEP)
                 step_start_at(at);
             else if (loop_state == LOOP_IDLE || loop_state == LOOP_PLAY) {
-                int pass = (int)(at / loop_len);
+                f32 pe;
                 loop_release();
                 loop_start();
-                loop_pos = at - (f32)pass * loop_len;
-                song_cur = songp.n ? pass % songp.n : 0;
+                lay_hush_set();
+                while (at >= (pe = part_end())) {
+                    at -= pe;
+                    if (songp.n) {
+                        song_cur = (song_cur + 1) % songp.n;
+                        lay_hush_set();
+                    }
+                }
+                loop_pos = at;
+                play_end = pe;
             }
         } else if (st.seq[0] == SEQ_STEP)
             step_stop();
@@ -2081,7 +2138,10 @@ void eng_seq_info(SeqInfo *si)
 {
     si->mode = st.seq[0] == SEQ_STEP ? SEQ_STEP : SEQ_LOOP;
     si->loop_state = loop_state;
-    si->loop_pos = loop_len > 0.0f ? loop_pos / loop_len : 0.0f;
+    {
+        f32 end = loop_state == LOOP_PLAY ? play_end : loop_len;
+        si->loop_pos = end > 0.0f ? loop_pos / end : 0.0f;
+    }
     si->free_bars = 0;
     if (free_dub && loop_state == LOOP_DUB)
         si->free_bars = (int)(loop_pos / (f32)seq_bar_ticks()) + 1;
@@ -2125,10 +2185,10 @@ int eng_seq_leds(uint32_t *out, int page_open, int blink)
         int s = loop_state, ne = nlev;
         if (s != LOOP_REC && s != LOOP_PLAY && s != LOOP_DUB && !(page_open && s == LOOP_IDLE))
             return 0;
-        n = imax(1, (int)(free_take ? (f32)seq_bar_ticks() : loop_len) / 24);
+        n = imax(1, (int)(free_take ? (f32)seq_bar_ticks() : s == LOOP_PLAY ? play_end : loop_len) / 24);
         per = (n + 15) / 16;
         for (i = 0; i < ne; i++)
-            if (lev[i].on & 1)
+            if ((lev[i].on & 1) && lev[i].tick / 24 < n)
                 m |= 1u << WHITE[imin(lev[i].tick / 24, n - 1) / per];
         if (free_take) {                         /* (a FREE take: the bar it is in, and where in it) */
             int bt = seq_bar_ticks();

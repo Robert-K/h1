@@ -163,7 +163,7 @@ the ring the loop was store object `OBJ_LOOP` (0xDE000); it is read once, when t
 
 Slots: eight copies of the loop, its song and the state, kept apart from the ring, under it (app.c `slot_put` / `slot_get` / `slot_clear`,
 0x97000..0xC6FFF, six sectors each, one record at a slot's start: a header page, magic `H1SS`, length and CRC-32,
-then the loop and song blobs as the ring has them and the state's; at most 22,588 bytes, of 24,320). A record of
+then the loop and song blobs as the ring has them and the state's; at most 22,620 bytes, of 24,320). A record of
 the loop and song alone (unreleased builds, five sectors a slot) loads those and leaves the state. The core does the gestures (`h1_slots`: SAVE or SEL with a white key, SAVE and REC with one to clear, which erases the slot's first sector) and
 the port the flash. A store erases its six sectors at once, so it is refused while the sequencer runs. A load
 is `EV_LOAD`: the engine stops what plays, takes the record straight from the flash with `slot_take` (in the
@@ -205,6 +205,15 @@ needs its slot. Notes with no layer (recorded before 0.2.2) follow their part as
 A freed slot is taken again by the next new layer, so a slot's number says nothing of its age: `lay_born`
 counts the layers as they are made, for holding REC (`eng_last_layer`: the newest of the instrument in hand
 with notes in the loop, or the steps). It is not saved; after a load the higher slot counts as the newer.
+
+A layer's length (`lay_len`, ticks) is its take's, set as it closes (`layers_close`): a short BARS or FREE take's
+`take_len`, else the loop's. A short take's notes are copied out over the whole loop (`take_close`), so with SONG
+on a part plays the loop from the top for the longest length among the layers it lets be heard (`part_end`) and
+the shorter ones repeat inside it; a layer with no length, or one as long as the loop, makes it the whole loop.
+Recording over the song (`LOOP_DUB`) runs the whole loop. A short take given up leaves its layers the loop's
+length (its notes stay once), and a loop made longer gives the layers with no length the old one (`lay_len_keep`).
+The lengths are saved after SONG's parts in the song record, whose magic is `H1SL` since; an `H1SG` record has
+none, and its layers are the whole loop's.
 
 LFO SYNC is in the LFO's RATE byte: 0..100 free, `LFO_SYNC` (128) and up a note length (`lfo_div_ticks`), so a
 layer's copy of the LFO page carries it. A synced LFO's phase is `lfo_clock` over the length: the ticks the
@@ -257,8 +266,8 @@ block's frame, as the pulses), so a note on the beat leaves with its pulse; a fu
 rather than lose its note-off. Song position: fm1-base's MIDI ring drops F2, so app.h hooks
 `FELUCCA_MIDI_IN_RAW` (USB's packets in the ISR, before the ring) and `midi_in` hands it on before the next
 message; the TRS jack's parser drops it with no hook. `ci_cont` (pulses) is where FB starts: F2 sets it, FA
-zeroes it, FC adds the pulses since the start or continue. `EV_CLOCK` 2 starts the loop there (the pass gives
-SONG's part) or the steps (`step_start_at`). The host simulator's `plat_ticks24` is the computer's own
+zeroes it, FC adds the pulses since the start or continue. `EV_CLOCK` 2 starts the loop there (with SONG on,
+the parts' lengths, `part_end`, counted off from the top, give the part and the place in it) or the steps (`step_start_at`). The host simulator's `plat_ticks24` is the computer's own
 time, so app.c's clock is `plat_ms` there. `tests/clock.c` holds both on the core alone (pulses stamped
 on time and handed over late), `tests/touch.txt` the device's velocity and clock out.
 
