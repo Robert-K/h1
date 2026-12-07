@@ -15,8 +15,9 @@
  *              INSTRUMENT. After MASTER has been the instrument's, everything's volume stays where it
  *              was until the knob is turned back through it.
  *              With the first key: tap tempo, the tempo the toast while EDIT is held, on the beat.
- *   SAVE SEL   with a white key: store the loop and its song in that slot (stopped), or load it;
- *              held, the used slots lit (everything else saves by itself)
+ *   SAVE       saves now (everything saves by itself too, once nothing sounds)
+ *   SAVE SEL   held, the slots: with a white key, store the loop and its song there (stopped), or load it.
+ *              SAVE and REC with a key clear that slot.
  *   ENV held   resets the four knobs of the algorithm in hand; held on, this instrument (every
  *              algorithm's knobs and its pages); held four seconds, every instrument and the KEYS
  *              and GLOBAL pages (the sequencer and what it holds are left alone)
@@ -123,10 +124,11 @@ static Vis vis;
 static f32 vk[4], vkv[4];
 static uint32_t vrng = 0x9E3779B9u;
 
-static f32 arm_pulse(void)
+static f32 soft_pulse(f32 hz)                    /* 0..1, a rounded square */
 {
-    return smooth01(1.6f * (0.5f + 0.5f * cos_turns(tsec * 2.0f)) - 0.3f);
+    return smooth01(1.6f * (0.5f + 0.5f * cos_turns(tsec * hz)) - 0.3f);
 }
+static f32 arm_pulse(void) { return soft_pulse(2.0f); }
 
 static f32 name_t = 0.0f;                        /* seconds since the instrument came up */
 static f32 page_t = 9.0f;                        /* seconds since the page opened */
@@ -180,7 +182,7 @@ static int force_full = 1;
 static uint8_t rq[RQ_MAX][4];                    /* what is queued for the panel: x, y, w, h (h1_present_begin) */
 static int rq_n, rq_i;
 static uint32_t rq_bytes;
-static int dirty;
+static int dirty, save_asked;                    /* save_asked: SAVE tapped, saved even while a tail rings */
 static uint32_t dirty_ms;
 
 int ui_page(void) { return page; }
@@ -458,18 +460,35 @@ static APART int layview_button(int btn)
 
 /* ---- loop slots: SAVE + a white key stores the loop and its song there, SEL + one loads (h1_slots) ---- */
 static uint32_t (*slot_used)(void);
-static const void *(*slot_get)(int slot, uint32_t *size);
+static const void *(*slot_get)(int slot, uint32_t *size, int load);
 static int (*slot_put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn);
-static uint32_t slot_seen = 0x80000000u;         /* a tap of SAVE: the used slots lit a moment */
-void h1_slots(uint32_t (*used)(void), const void *(*get)(int slot, uint32_t *size),
-              int (*put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn))
+static int (*slot_clear)(int slot);
+static int slot_down = -1;
+static int slot_cur = -1;                        /* the slot last loaded or stored */
+static int slot_fresh;                           /* slot_lay read since SAVE or SEL went down */
+static uint16_t slot_lay[H1_NSLOT], slot_mute[H1_NSLOT];
+#define SLOT_HOLD_MS 400u
+void h1_slots(uint32_t (*used)(void), const void *(*get)(int slot, uint32_t *size, int load),
+              int (*put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn),
+              int (*clear)(int slot))
 {
     slot_used = used;
     slot_get = get;
     slot_put = put;
+    slot_clear = clear;
 }
 static int slot_hand(void) { return slot_used && (btn_held & (1u << H1_BTN_SAVE | 1u << H1_BTN_SEL)) && !lv_play; }
-static int slot_view(void) { return slot_used && !lv_play && (slot_hand() || now - slot_seen < 1500u); }
+static int slot_btn(void) { return btn_held >> H1_BTN_SAVE & 1u ? H1_BTN_SAVE : H1_BTN_SEL; }
+static int slot_view(void) { return slot_hand() && btn_fired[slot_btn()]; }
+static int slot_clearing(void) { return slot_btn() == H1_BTN_SAVE && (btn_held >> H1_BTN_REC & 1u); }
+static int slot_stopped(void) { return seq.mode == SEQ_STEP ? !seq.playing : seq.loop_state < LOOP_REC; }
+static void slot_read(int i)
+{
+    uint32_t n = 0;
+    const void *p = slot_used() >> i & 1u ? slot_get(i, &n, 0) : 0;
+    slot_lay[i] = p ? h1_song_layers(p, n, &slot_mute[i]) : 0;
+}
+static f32 slot_pulse(void) { return soft_pulse(1.0f); }
 static uint32_t slot_keys(uint32_t of)           /* slots (bit i) as their white keys */
 {
     uint32_t m = 0;
@@ -483,27 +502,51 @@ static uint32_t slot_keys(uint32_t of)           /* slots (bit i) as their white
 /* a key while SAVE or SEL is held: 1 when it was taken (a white key one of the slots, the rest kept quiet) */
 static APART int slot_key(int key, int down)
 {
-    int k, save = (btn_held >> H1_BTN_SAVE) & 1u;
+    int k, save = slot_btn() == H1_BTN_SAVE;
     if (!slot_hand())
         return 0;
     for (k = 0; k < H1_NSLOT && WHITE_KEY[k] != key; k++)
         ;
-    if (!down || k == H1_NSLOT)
+    if (!down) {
+        if (k == slot_down)
+            slot_down = -1;
         return 1;
-    btn_fired[save ? H1_BTN_SAVE : H1_BTN_SEL] = 3;
-    if (save) {
+    }
+    if (k == H1_NSLOT)
+        return 1;
+    slot_down = k;
+    btn_fired[slot_btn()] = 3;
+    if (slot_clearing()) {
+        btn_fired[H1_BTN_REC] = 3;
+        if (!(slot_used() >> k & 1u))
+            toast("SLOT ", k + 1, 1, " EMPTY", -1);
+        else if (!slot_stopped())
+            toast("STOP TO CLEAR", 0, 0, 0, -1);
+        else {
+            toast(slot_clear(k) ? "CLEAR FAILED " : "CLEARED ", k + 1, 1, 0, -1);
+            if (k == slot_cur)
+                slot_cur = -1;
+            slot_read(k);
+        }
+    } else if (save) {
         uint32_t n, sn;
         const void *lp, *sp;
-        if (seq.mode == SEQ_STEP ? seq.playing : seq.loop_state >= LOOP_REC) {
+        if (!slot_stopped()) {
             toast("STOP TO SAVE", 0, 0, 0, -1);
             return 1;
         }
         lp = h1_loop(&n);
         sp = h1_song(&sn);
-        toast(slot_put(k, lp, n, sp, sn) ? "SAVE FAILED " : "SAVED ", k + 1, 1, 0, -1);
+        if (slot_put(k, lp, n, sp, sn))
+            toast("SAVE FAILED ", k + 1, 1, 0, -1);
+        else {
+            toast("SAVED ", k + 1, 1, 0, -1);
+            slot_cur = k;
+        }
+        slot_read(k);
     } else {
         uint32_t n;
-        const void *p = slot_get(k, &n);
+        const void *p = slot_get(k, &n, 1);
         if (!p) {
             toast("SLOT ", k + 1, 1, " EMPTY", -1);
             return 1;
@@ -512,9 +555,47 @@ static APART int slot_key(int key, int down)
         eng_load_n = n;
         eng_post(EV_LOAD, 0);
         toast("LOADED ", k + 1, 1, 0, -1);
+        slot_cur = k;
         mark_dirty();
     }
     return 1;
+}
+
+/* the view while SAVE or SEL is held: a card for each slot, two rows of four, the white keys' order */
+static APART void draw_slotview(void)
+{
+    uint32_t u = slot_used();
+    int i, j, d, n, save = slot_btn() == H1_BTN_SAVE, clr = slot_clearing();
+    char b[4];
+    g_mode(G_PAINT);
+    g_rect(4.0f, 30.0f, 232.0f, 166.0f, 0.0f);
+    g_mode(G_MAX);
+    g_text(120.0f, 34.0f, clr ? "CLEAR" : save ? "SAVE" : "LOAD", 12.0f, 1.6f, 1.0f, 1);
+    for (i = 0; i < H1_NSLOT; i++) {
+        f32 x = 10.0f + (f32)(i & 3) * 56.0f, y = 64.0f + (f32)(i >> 2) * 54.0f;
+        int on = (int)(u >> i & 1u);
+        f32 a = on ? 1.0f : 0.25f;
+        g_line(x, y, x + 50.0f, y, i == slot_down ? 3.0f : 1.4f, a);
+        put_i(b, i + 1);
+        g_text(x + 25.0f, y + 10.0f, b, 18.0f, 2.0f, i == slot_cur ? 0.3f + 0.7f * slot_pulse() : a, 1);
+        if (!on) {
+            g_text(x + 25.0f, y + 33.0f, "EMPTY", 8.0f, 1.2f, a, 1);
+            continue;
+        }
+        for (j = 0, n = 0; j < 16; j++)
+            n += (int)(slot_lay[i] >> j & 1u);
+        for (j = 0, d = 0; j < 16; j++)          /* a dot a layer, eight a row, the muted ones dim */
+            if (slot_lay[i] >> j & 1u) {
+                int row = d >> 3, in_row = row ? n - 8 : (n < 8 ? n : 8);
+                g_disc(x + 25.0f + ((f32)(d & 7) - 0.5f * (f32)(in_row - 1)) * 6.0f, y + 37.0f + (f32)row * 7.0f,
+                       2.2f, slot_mute[i] >> j & 1u ? 0.3f : 0.8f);
+                d++;
+            }
+    }
+    if ((save || clr) && !slot_stopped())
+        g_text(120.0f, 176.0f, clr ? "STOP TO CLEAR" : "STOP TO SAVE", 9.0f, 1.2f, 0.7f, 1);
+    else if (save && !clr)
+        g_text(120.0f, 176.0f, "REC + KEY: CLEAR", 9.0f, 1.2f, 0.5f, 1);
 }
 
 /* ---- tap tempo: EDIT held, the first key. TEMPO from the second tap: the last four gaps' mean, a gap over two
@@ -840,8 +921,9 @@ SMALL void h1_button(int btn, int down)
             page = PG_HOME;
         }
         if (btn == H1_BTN_SAVE) {
-            slot_seen = now;
-            toast("SAVE + KEY: STORE", 0, 0, 0, -1);
+            dirty = save_asked = 1;
+            dirty_ms = now - 5000u;
+            toast("SAVED", 0, 0, 0, -1);
         }
         if (btn == H1_BTN_SEL)
             open_page(PG_KEYS);
@@ -879,6 +961,11 @@ SMALL void h1_button(int btn, int down)
     }
     if (layview_button(btn))
         return;
+    if (slot_used && !lv_play && (btn == H1_BTN_REC || btn == H1_BTN_SAVE) &&
+        (btn_held & (1u << H1_BTN_REC | 1u << H1_BTN_SAVE)) == (1u << H1_BTN_REC | 1u << H1_BTN_SAVE)) {
+        btn_fired[H1_BTN_REC] = btn_fired[H1_BTN_SAVE] = 3;
+        return;
+    }
     /* SEQ and REC together: LAYERS. Whichever lands second makes the pair, and neither then does what
      * it does alone (a pair made after one of them has already done its hold does nothing). */
     if (btn == H1_BTN_SEQ || btn == H1_BTN_REC) {
@@ -980,6 +1067,16 @@ static APART void lfo_sync_flip(void)
 static APART void holds(void)
 {
     layview_hold();
+    if (slot_hand() && !btn_fired[slot_btn()] && now - btn_ms[slot_btn()] > SLOT_HOLD_MS)
+        btn_fired[slot_btn()] = 1;
+    if (slot_view() && !slot_fresh) {
+        int i;
+        for (i = 0; i < H1_NSLOT; i++)
+            slot_read(i);
+        slot_fresh = 1;
+    }
+    if (!slot_hand())
+        slot_down = -1, slot_fresh = 0;
     /* hold EDIT: the ring comes up with the volume of the instrument in hand, for SELECT to turn. (A
      * turn of SELECT before that does the same at once: h1_encoder.) */
     if ((btn_held & (1u << H1_BTN_EDIT)) && !btn_fired[H1_BTN_EDIT] && now - btn_ms[H1_BTN_EDIT] > HOLD_EDIT) {
@@ -1815,6 +1912,10 @@ void ui_frame(uint32_t now_ms)
     }
     if (layview_on())
         draw_layview();
+    if (slot_view()) {
+        draw_slotview();
+        draw_toast();
+    }
     draw_volume(dt);
     vis.fresh = 0;
     vis.enter += dt;
@@ -1980,7 +2081,7 @@ uint32_t h1_key_leds(void)
     if (layview_on())
         return layview_leds();
     if (slot_view())
-        return slot_keys(slot_used());
+        return slot_keys(slot_used() & ~(slot_cur >= 0 && slot_pulse() <= 0.7f ? 1u << slot_cur : 0u));
     if (tempo_hand())                            /* the tap key, on the beat */
         return (eng_sounding_lo() & ~1u) | (vis.beat < 0.25f ? 1u : 0u);
     if ((page == PG_SEQ || seq.write || opt[OPT_LEDS] == 1) && eng_seq_leds(&m, page == PG_SEQ, fractf(tsec * 2.2f) < 0.6f))
@@ -2004,7 +2105,8 @@ uint32_t h1_key_dim(void)
     if (batt_view())
         return whites(NLAYER) & ~batt_keys();
     if (slot_view())                             /* the empty slots: the keys there are, unlit */
-        return slot_keys(((1u << H1_NSLOT) - 1u) & ~slot_used());
+        return slot_keys((((1u << H1_NSLOT) - 1u) & ~slot_used()) |
+                         (slot_cur >= 0 && slot_pulse() <= 0.25f ? 1u << slot_cur : 0u));
     if (!layview_on())
         return (1u << H1_NKEYS) - 1u;
     for (i = 0; i < NLAYER; i++)
@@ -2039,6 +2141,12 @@ uint32_t h1_button_leds(void)
     return m;
 }
 
+uint32_t h1_key_mid(void)
+{
+    f32 a = slot_pulse();
+    return slot_view() && slot_cur >= 0 && a > 0.25f && a <= 0.7f ? slot_keys(1u << slot_cur) : 0u;
+}
+
 uint32_t h1_button_mid(void)
 {
     f32 a = arm_pulse();
@@ -2049,4 +2157,5 @@ uint32_t h1_button_mid(void)
 
 /* ---- saved state ------------------------------------------------------------------------ */
 int h1_state_dirty(void) { return dirty && now - dirty_ms > 1500u; }
-void h1_state_saved(void) { dirty = 0; }
+int h1_state_asked(void) { return save_asked; }
+void h1_state_saved(void) { dirty = save_asked = 0; }

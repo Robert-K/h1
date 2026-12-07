@@ -96,3 +96,17 @@ tap PLAY
 peakreset
 wait 3000
 expect peak_db_min -50
+# SAVE + REC + slot 3's key, stopped: the slot cleared (its header erased)
+tap PLAY
+wait 300
+press SAVE
+wait 100
+press REC
+wait 100
+key 4 down
+wait 100
+key 4 up
+release REC
+release SAVE
+wait 300
+expect data.0xA1000 255

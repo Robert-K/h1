@@ -96,7 +96,8 @@ void h1_while_drawing(void (*fn)(void));
 uint32_t h1_key_leds(void);                      /* bit k = key k */
 uint32_t h1_key_dim(void);                       /* the unlit keys that glow */
 uint32_t h1_button_leds(void);                   /* bit b = H1_BTN_b */
-uint32_t h1_button_mid(void);                    /* the unlit buttons at the mid level */
+uint32_t h1_button_mid(void);
+uint32_t h1_key_mid(void);                       /* the unlit keys at the mid level */                    /* the unlit buttons at the mid level */
 
 /* saved state: one blob. dirty() says it changed and may be written (then call saved()). */
 const void *h1_state(uint32_t *size);
@@ -128,11 +129,15 @@ void h1_loop_saved(void);
 #define H1_SONG_MAX 2352u
 const void *h1_song(uint32_t *size);
 /* Loop slots: H1_NSLOT places the port keeps a loop and its song in. used: bit i, slot i holds one. get: slot i's
- * loop and song as h1_loop_load takes them, or 0. put: store h1_loop's and h1_song's blobs in slot i, 0 when it
- * took them. SAVE + a white key stores (stopped only), SEL + one loads, from the main loop. */
+ * loop and song as h1_loop_load takes them, or 0; load 1 when it is to be loaded, 0 for a look. put: store h1_loop's and h1_song's blobs in slot i, 0 when it
+ * took them. clear: empty slot i, 0 when it did. SAVE + a white key stores (stopped only), SEL + one loads, SAVE +
+ * REC + one clears (stopped only), from the main loop. */
 #define H1_NSLOT 8
-void h1_slots(uint32_t (*used)(void), const void *(*get)(int slot, uint32_t *size),
-              int (*put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn));
+void h1_slots(uint32_t (*used)(void), const void *(*get)(int slot, uint32_t *size, int load),
+              int (*put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn),
+              int (*clear)(int slot));
+uint32_t h1_song_layers(const void *blob, uint32_t size, uint16_t *muted);   /* a slot's record: its layers (bit i:
+                                                 * layer i + 1), the muted ones in *muted */
 uint32_t h1_loop_gen(void);                     /* moves whenever what is recorded changes */
 int h1_loop_room(void);                          /* notes that still fit in the loop (0: full) */
 
@@ -159,6 +164,7 @@ const char *h1_algo_name(int inst, int a);       /* eight per instrument, LAVA n
 void h1_ink(int inst, uint8_t rgb[3]);
 void h1_set_ink(int inst, uint8_t r, uint8_t g, uint8_t b);
 uint32_t h1_voices_active(void);
+int h1_state_asked(void);                         /* SAVE was tapped: save at once, silent or not */
 int h1_silent(void);                             /* no voice, and the output silent for half a second: flash may stall the sound */
 void h1_load(int pct);                           /* the port: the share of the block's time the last render took, for the CPU guard */
 int h1_screen(void);

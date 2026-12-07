@@ -226,8 +226,10 @@ to a DAW. Hold both again to go back. It's never kept, so the FM-1 always starts
 | hold PLAY, press OCT+ / OCT- / EDIT | SONG: OCT+ makes a part of the layers heard now (up to 16), OCT- takes the last part off, EDIT turns the song on and off. On, the loop plays one part a pass, in order, round and round |
 | hold HOME | Silence everything, and show the battery on the white keys while you hold it: they light from the left, four keys a bar (a quarter lit is the last bar). On USB power all sixteen light, filling again and again. The same shows for two seconds when the FM-1 starts. On the last bar the screen says `BATTERY LOW`, again every five minutes until it's charged |
 | hold OCT − and OCT + | USB host for a keyboard, or back to the computer (a tap of both is the middle octave) |
-| SAVE + a white key | Store the loop and its song (the steps, the layers, the sequencer's settings) in one of eight slots, the first eight white keys: `SAVED 3`. Only while the sequencer is stopped (`STOP TO SAVE`): storing stalls the sound for a moment. Holding SAVE shows the eight slots on their keys, the ones that hold something lit and the empty ones glowing, the other keys dark; a tap shows them a moment. Everything else saves by itself |
-| SEL + a white key | Load that slot's loop and song in place of what is there (`LOADED 3`, or `SLOT 3 EMPTY`). Playing, it plays on. Holding SEL lights the used slots too |
+| SAVE | Save the settings now, even while a tail still rings (`SAVED`). They also save by themselves once nothing sounds |
+| SAVE + a white key | Store the loop and its song (the steps, the layers, the sequencer's settings) in one of eight slots, the first eight white keys: `SAVED 3`. Only while the sequencer is stopped (`STOP TO SAVE`): storing stalls the sound for a moment. Held a moment, SAVE shows the slots on the screen and on their keys, the ones that hold something lit and the empty ones glowing, the other keys dark, until it is let go. On the screen each slot has a dot for each of its layers (a muted one dim); the slot last loaded or stored has its number pulsing, and its key pulses |
+| SAVE + REC + a white key | Clear that slot (`CLEARED 3`), stopped only (`STOP TO CLEAR`) |
+| SEL + a white key | Load that slot's loop and song in place of what is there (`LOADED 3`, or `SLOT 3 EMPTY`). Playing, it plays on. Holding SEL shows the slots too |
 | hold ENV | Reset the algorithm in hand: its four knobs go back to how they came |
 | hold ENV for two seconds | Reset this instrument: every algorithm's knobs, and its FX, ENV, LFO and ARP pages |
 | hold ENV for four seconds | Reset every instrument, and the KEYS and GLOBAL pages. The sequencer and what it holds are left alone |
@@ -306,7 +308,8 @@ restart (power off a second or two after closing a take; a long loop takes a lit
 left playing has room for dozens of takes this way (three, once it passes about 600 notes); stopping it
 with PLAY clears the space again. The
 instrument in hand and its knobs save once nothing is sounding. The step pattern and every instrument's settings save by themselves.
-To keep more than one loop, store it in a slot (SAVE + a white key) and load it back later (SEL + the key):
+To keep more than one loop, store it in a slot (SAVE + a white key) and load it back later (SEL + the key);
+SAVE + REC + the key empties it:
 eight slots, each a loop and its song, kept through a power-off and through what the loop does meanwhile.
 
 **SONG** makes parts of the layers and plays them one after another. In the layer view (PLAY held),

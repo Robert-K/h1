@@ -419,6 +419,24 @@ int h1_loop_load(const void *blob, uint32_t size)
     return r;
 }
 
+uint32_t h1_song_layers(const void *blob, uint32_t size, uint16_t *muted)
+{
+    const uint8_t *b = (const uint8_t *)blob, *l;
+    uint32_t at = size >= 12u ? 12u + 8u * ((uint32_t)b[6] | (uint32_t)b[7] << 8) : size, have = 0, i;
+    *muted = 0;
+    if (size < at + SONG_N0 || b[at] != (uint8_t)SONG_MAGIC || b[at + 1] != (uint8_t)(SONG_MAGIC >> 8)
+        || b[at + 2] != (uint8_t)(SONG_MAGIC >> 16) || b[at + 3] != (uint8_t)(SONG_MAGIC >> 24))
+        return 0;
+    l = b + at + 4u + sizeof st.seq + 4u * sizeof st.steps;
+    for (i = 0; i < NLAYER; i++, l += sizeof(Layer))
+        if (l[offsetof(Layer, part)]) {
+            have |= 1u << i;
+            if (l[offsetof(Layer, rsv) + 1] & LAY_MUTE)
+                *muted |= (uint16_t)(1u << i);
+        }
+    return have;
+}
+
 uint32_t h1_loop_gen(void) { return eng_loop_gen(); }
 int h1_loop_room(void) { return (NLEV - eng_loop_used()) / 2; }
 int h1_loop_quiet(void) { return eng_loop_quiet(); }

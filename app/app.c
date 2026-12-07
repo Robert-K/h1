@@ -596,13 +596,14 @@ static const uint8_t *slot_whole(int i)
     const uint8_t *h = plat_data(slot_off(i));
     return (slots_used() >> i & 1u) && crc32_of(h + RING_BODY, rd32(h + 4)) == rd32(h + 8) ? h : 0;
 }
-static const void *slot_get(int i, uint32_t *size)
+static const void *slot_get(int i, uint32_t *size, int load)
 {
     const uint8_t *h = slot_whole(i);
     if (!h)
         return 0;
     *size = rd32(h + 4);
-    ring_force = 1;                              /* (the ring keeps what is loaded through a power-off) */
+    if (load)
+        ring_force = 1;                              /* (the ring keeps what is loaded through a power-off) */
     return h + RING_BODY;
 }
 static int slot_put(int i, const void *loop, uint32_t n, const void *song, uint32_t sn)
@@ -628,6 +629,10 @@ static int slot_put(int i, const void *loop, uint32_t n, const void *song, uint3
     wr32(page + 8, ~crc);
     return plat_data_write(off, page, 12) != 0 || !slot_whole(i) ? -1 : 0;
 }
+static int slot_clear(int i)
+{
+    return plat_data_erase(slot_off(i)) != 0 || (slots_used() >> i & 1u) ? -1 : 0;
+}
 
 #ifdef PLAT_HOST
 static void ring_dump(void)
@@ -651,7 +656,7 @@ void app_init(void)
     h1_clock_source(now24, 24000000u);
     h1_clock_out(clock_out);
     h1_usb_host_fn(usb_host);
-    h1_slots(slots_used, slot_get, slot_put);
+    h1_slots(slots_used, slot_get, slot_put, slot_clear);
 #if TWO_CORES
     if (plat_cpu2_set(1) == 0)                              /* (app_init is the one moment it can start) */
         h1_two_cores(core2_run, core2_wait);
@@ -836,7 +841,7 @@ void app_frame(void)
         b = (b & ~play) | (b & play ? LED_PLAY_GREEN : 0u);
         dim = (dim & ~play) | (dim & play ? LED_PLAY_GREEN : 0u);
         plat_lights(b, k, dim, h1_key_dim() & ~k, 2);
-        plat_lights_mid(h1_button_mid() & ~b, 0);
+        plat_lights_mid(h1_button_mid() & ~b, h1_key_mid() & ~k);
     }
     speak();
     /* the state's save erases flash, which stalls the sound for a moment: only when nothing is sounding. The
@@ -849,7 +854,7 @@ void app_frame(void)
         dirty_wait = 1;
         dirty_ms = plat_ms();
     }
-    if (dirty_wait && (h1_silent() || plat_ms() - dirty_ms > 30000u)) {
+    if (dirty_wait && (h1_silent() || h1_state_asked() || plat_ms() - dirty_ms > 30000u)) {
         uint32_t size;
         const void *p = h1_state(&size);
         dirty_wait = 0;
