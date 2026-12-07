@@ -247,6 +247,18 @@ static void fit_text(f32 cx, f32 y, const char *s, f32 size, f32 max_w, f32 a)
     g_text(cx, y, s, size, maxf(1.3f, size * 0.13f), a, 1);
 }
 
+/* BARS turns with FREE below 1, where it is kept past 128 */
+static int param_pos(int pg, int i)
+{
+    int v = *page_value(pg, i);
+    return pg == PG_SEQ && i == 1 ? (v + 1) % (BARS_FREE + 1) : v;
+}
+
+static int pos_value(int pg, int i, int pos)
+{
+    return pg == PG_SEQ && i == 1 ? (pos + BARS_FREE) % (BARS_FREE + 1) : pos;
+}
+
 static APART void value_text(int pg, int i, char *out)
 {
     const ParamDef *p = page_param(pg, i);
@@ -322,7 +334,7 @@ static APART void open_page(int pg)
     if (pg != PG_HOME)
         for (i = 0; i < 4; i++) {
             const ParamDef *p = page_param(pg, i);
-            col_v[i] = p->max > p->min ? (f32)(*page_value(pg, i) - p->min) / (f32)(p->max - p->min) : 0.0f;
+            col_v[i] = p->max > p->min ? (f32)(param_pos(pg, i) - p->min) / (f32)(p->max - p->min) : 0.0f;
             col_vv[i] = 0.0f;
         }
 }
@@ -1307,7 +1319,7 @@ static APART void set_param(int i, int v)
 {
     const ParamDef *p = page_param(page, i);
     uint8_t *q = page_value(page, i);
-    v = iclamp(v, p->min, p->max);
+    v = pos_value(page, i, iclamp(v, p->min, p->max));
     active_col = i;
     if (v == *q)
         return;
@@ -1365,7 +1377,7 @@ SMALL void h1_encoder(int enc, int d)
         else {
             const ParamDef *p = page_param(page, i);
             int step = p->kind == PK_ENUM || (p->kind == PK_INT && p->max - p->min < 16) ? d : accel(enc, d);
-            set_param(i, *page_value(page, i) + step);
+            set_param(i, param_pos(page, i) + step);
         }
         break;
     }
@@ -1413,7 +1425,7 @@ SMALL int h1_control(int enc, int *lo, int *hi, const char **name, const char **
             put_i(d, v);
         } else {
             const ParamDef *p = page_param(page, i);
-            v = *page_value(page, i); a = p->min; b = p->max; nm = p->name;
+            v = param_pos(page, i); a = p->min; b = p->max; nm = p->name;
             value_text(page, i, d);
         }
         break;
@@ -1824,7 +1836,7 @@ static void draw_page(void)
         f32 lift = (1.0f - ease_out((page_t - (f32)i * 0.035f) / 0.24f)) * 26.0f;
         f32 a = (i == active_col ? 1.0f : 0.62f) * intro;
         f32 top = 62.0f + lift, bot = 150.0f + lift, h = bot - top;
-        int v = *page_value(page, i);
+        int v = param_pos(page, i);
         f32 tgt = p->max > p->min ? (f32)(v - p->min) / (f32)(p->max - p->min) : 0.0f;
         spring(&col_v[i], &col_vv[i], tgt, 26.0f, vis.dt);
         g_dim(a);

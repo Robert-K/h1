@@ -1600,15 +1600,12 @@ static void step_record(int note, int on, int vel)
 static uint32_t latched[4];
 static int phys_down;
 
-static void eff_note(int note, int on, int vel, int from_midi)
+/* REC armed: the take starts, on the first note or on PLAY */
+static void take_go(void)
 {
-    if (st.seq[0] == SEQ_STEP) {
-        if (step_write)
-            step_record(note, on, vel);
-        route(note, on, vel, from_midi);
+    if (loop_state != LOOP_ARMED)
         return;
-    }
-    if (on && loop_state == LOOP_ARMED && loop_fresh && nlev && layers()) {
+    if (loop_fresh && nlev && layers()) {
         int i;                                   /* LAYERS: a take over a stopped loop joins it from the top, */
         for (i = 0; i < nlev; i++)               /* and nothing is erased (holding REC is what clears) */
             lev[i].on &= 0x7F;
@@ -1618,24 +1615,35 @@ static void eff_note(int note, int on, int vel, int from_midi)
         arp_acc = 1e9f;
         song_cur = 0;
         take_fit();
+        return;
     }
-    if (on && loop_state == LOOP_ARMED) {
-        if (loop_fresh) {
-            nlev = 0;
-            rec_forget();
-            loop_gen++;
-        }
-        loop_len = st.seq[1] == BARS_FREE ? free_cap() : (f32)(loop_bars() * seq_bar_ticks());
-        loop_pos = 0.0f;
-        click_at = -1;
-        if (free_on && free_pos < (f32)(seq_bar_ticks() - 48)) {
-            loop_pos = free_pos;                 /* the click was counting: the take starts on its bar, not on your first note */
-            click_at = (int)free_pos / 24;
-        }
-        loop_state = LOOP_REC;
-        free_take = st.seq[1] == BARS_FREE;
-        arp_acc = 1e9f;
+    if (loop_fresh) {
+        nlev = 0;
+        rec_forget();
+        loop_gen++;
     }
+    loop_len = st.seq[1] == BARS_FREE ? free_cap() : (f32)(loop_bars() * seq_bar_ticks());
+    loop_pos = 0.0f;
+    click_at = -1;
+    if (free_on && free_pos < (f32)(seq_bar_ticks() - 48)) {
+        loop_pos = free_pos;                     /* the click was counting: the take starts on its bar, not on your first note */
+        click_at = (int)free_pos / 24;
+    }
+    loop_state = LOOP_REC;
+    free_take = st.seq[1] == BARS_FREE;
+    arp_acc = 1e9f;
+}
+
+static void eff_note(int note, int on, int vel, int from_midi)
+{
+    if (st.seq[0] == SEQ_STEP) {
+        if (step_write)
+            step_record(note, on, vel);
+        route(note, on, vel, from_midi);
+        return;
+    }
+    if (on)
+        take_go();
     if ((loop_state == LOOP_REC || loop_state == LOOP_DUB) && !arp_recorded())
         loop_record(note, on, vel);
     route(note, on, vel, from_midi);
@@ -1785,7 +1793,7 @@ static APART void clear_layer(int lay)
     song_drop(lay - 1);
     rec_forget();
     loop_gen++;
-    if (!nlev && (loop_state == LOOP_IDLE || loop_state == LOOP_PLAY)) {
+    if (!nlev && loop_state != LOOP_ARMED) {
         loop_pos = 0.0f;
         loop_state = LOOP_EMPTY;
     }
@@ -2054,7 +2062,12 @@ static void handle(uint32_t e)
         switch (loop_state) {
         case LOOP_EMPTY: break;
         case LOOP_IDLE: loop_start(); break;
-        case LOOP_ARMED: loop_state = nlev ? LOOP_IDLE : LOOP_EMPTY; break;
+        case LOOP_ARMED:
+            if (layers())
+                take_go();
+            else
+                loop_state = nlev ? LOOP_IDLE : LOOP_EMPTY;
+            break;
         default: loop_stop(); break;
         }
         break;

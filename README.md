@@ -233,7 +233,7 @@ to a DAW. Hold both again to go back. It's never kept, so the FM-1 always starts
 | KNOB 1–4 | Home screen: the instrument's four live modulations. Settings page: its four columns |
 | SELECT | Home screen: tempo. Settings page: next page. Writing steps: moves the cursor |
 | FX SEL ENV LFO GLO ARP SEQ | Open that settings page. Press it again, or HOME, to go back. SELECT goes on past SEQ to the MIDI, SETUP and PLAY pages. SEL and ENV open theirs as they come up, since they have more to do held |
-| REC / PLAY | Loop: REC arms a take, again closes it, again overdubs. PLAY stops and starts it, and the loop is kept through a power-off. Step: REC turns step-write on and off, PLAY runs the pattern |
+| REC / PLAY | Loop: REC arms a take, again closes it, again overdubs. PLAY stops and starts it (with LAYERS, on an armed take it starts the take there and then, over the loop if there is one), and the loop is kept through a power-off. Step: REC turns step-write on and off, PLAY runs the pattern |
 | EDIT | Pins the knob strip on the home screen. On a settings page: back home with the strip up. Writing steps: leaves a rest |
 | OCT − / + | Octave, three each way. Keys held go with it, without playing again. Press both for the middle octave |
 | MASTER | Volume of the speaker and headphones (USB records at full level). A ring in the middle of the screen shows it while it turns, marked GLOBAL |
@@ -290,7 +290,8 @@ back to full.
 SEQ + REC. Record a loop, change the instrument (or just its knobs), press REC and play over it:
 that take is a new layer. Changing the instrument over a loop says `REC: NEW LAYER`, each take
 says `LAYER 2`, `LAYER 3` and so on, and a dot for each layer sits by the loop's progress line. A
-take started over a stopped loop joins it, and nothing is erased until you hold REC. Steps work
+take started over a stopped loop joins it, and nothing is erased until you hold REC. REC then PLAY
+starts the take at once, the loop playing under it. Steps work
 the same way: each run of step-write is a layer.
 
 Each layer keeps its own instrument, algorithm, four knobs, ENV and LFO, as they stood when its
@@ -302,7 +303,7 @@ SPACE playing, and TIME is the same for everyone. So a drum layer keeps its echo
 dry lead, and turning the lead's ECHO up doesn't touch the drums'. The instrument's volume is shared by its layers (hold EDIT and turn MASTER or SELECT to sit one
 instrument under another). The eight voices are shared by all the layers, and a step holds eight
 notes in all. With the ARP on, the loop records the notes the arpeggiator played.
-A loop is 1 to 128 bars (BARS on the SEQ page) and holds 1,024 notes across all its layers; a note
+A loop is FREE or 1 to 128 bars (BARS on the SEQ page, FREE to start with) and holds 1,024 notes across all its layers; a note
 that doesn't fit says `LOOP FULL` on the screen instead of going missing. With LAYERS on and a loop
 recorded, BARS is the next take's length. Longer than the loop: the loop repeats itself out to it
 first, so a 2-bar drum take sits under the 8-bar chords you record next. Shorter: the take closes
@@ -311,7 +312,7 @@ melody without playing it eight times. The picture is
 the instrument in hand. With LAYERS off, everything recorded plays on the instrument in hand.
 The SEQ page's top line scrolls through the sequencer hotkeys and shows which way LAYERS is set.
 
-**BARS FREE** (past 128) leaves a new loop's length to you. REC arms, your first note starts the take,
+**BARS FREE** (below 1, and where BARS starts) leaves a new loop's length to you. REC arms, your first note starts the take,
 and REC again ends it: the loop is the nearest whole number of bars, one at least. Press it a little
 late, on the next bar's first beat, and what you played after the line becomes the loop's start;
 press it a little early and the take records on up to the line. PLAY ends it the same way and stops.

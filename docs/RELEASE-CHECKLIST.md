@@ -73,6 +73,11 @@ below because the route differs:
       without a jump.
 - [ ] Loop: REC, play a take, REC again, it loops, overdub, hold REC clears. The white keys show
       the pattern and the place runs across.
+- [ ] A new state's SEQ page shows BARS FREE at the bottom of the column; one up is 1, the top 128.
+- [ ] LAYERS, nothing recorded: REC, PLAY: the take starts at once. Over a loop: REC, PLAY: the loop
+      plays and the take records on top.
+- [ ] LAYERS, the first take still recording: hold REC. Everything stops, PLAY and REC go dark, no
+      REC dot, the line along the bottom gone.
 - [ ] Step: hold SEQ, REC, enter notes and a rest, PLAY. The white keys show the steps.
 - [ ] LAYERS: SEQ and REC together says LAYERS ON. Record a loop, turn PRESETS, play over it and
       record again: both instruments play. Turn ALGORITHM: the recorded part does not change.

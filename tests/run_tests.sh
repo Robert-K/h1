@@ -110,6 +110,10 @@ ASAN_OPTIONS=detect_leaks=0 build/h1lfokey
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/lastlayer.c -o build/h1lastlayer -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1lastlayer
+# REC then PLAY with LAYERS starts the take; hold REC on a first take stops it all; BARS FREE first, at the bottom
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/armplay.c -o build/h1armplay -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1armplay
 # slots: SAVE + a key stores (stopped), SEL + a key loads everything (playing on), an empty one starts afresh, the resets on ENV
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/slots.c -o build/h1slots -lm

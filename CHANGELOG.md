@@ -3,7 +3,7 @@
 ## Unreleased
 
 Saved states and loops from 0.4.0 load as they were; every new setting starts as before, but KEY VEL, which
-starts on TOUCH.
+starts on TOUCH. A new h1 (or an empty slot) starts with BARS on FREE.
 
 **FX, each instrument's own** (#61)
 - ECHO and SPACE are how much of an instrument goes to the one echo and the one reverb everything shares, and
@@ -23,7 +23,7 @@ starts on TOUCH.
   the stop left them; a start, from the top.
 
 **BARS FREE**
-- SEQ's BARS goes on past 128 to FREE: REC arms, the first note starts the take, and REC again ends it at the
+- SEQ's BARS goes below 1 to FREE, where it starts: REC arms, the first note starts the take, and REC again ends it at the
   nearest bar line (one bar at least). Pressed late, what was played after the line is the loop's start;
   pressed early, the take records on up to the line. PLAY ends it the same way, stopped. The screen counts its
   bars. A FREE take over a loop runs from the bar of its first note to REC, at the nearest length that fits the
@@ -40,7 +40,11 @@ has a bar at the start a note sends it back to.
 
 **Hold REC takes the last layer back**: with LAYERS on, holding REC clears the newest layer of the instrument
 in hand, and each hold after the one before it (`LAYER 3 CLEARED`), the other instruments' left. Held on to three
-seconds it still asks `TAP REC: CLEAR ALL`. Without LAYERS, the lot, as before.
+seconds it still asks `TAP REC: CLEAR ALL`. Without LAYERS, the lot, as before. Held on the first take, with no other
+layer, the take is let go and everything stops, as on an empty loop.
+
+**PLAY on an armed take** (LAYERS): REC then PLAY starts the take at once, with the loop playing under it if
+there is one, instead of disarming.
 
 **The layer view stays**: hold PLAY a little longer and the view's corners are marked: it is pinned, and stays
 when PLAY is let go, so a layer's volume is a key and SELECT, with the FM-1 in both hands. A tap of PLAY still

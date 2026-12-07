@@ -1,6 +1,9 @@
 # Stems (USB audio's channels 3..10): three layers on three instruments, then a fourth played over them by hand;
 # tools/h1_stems.py checks that each is on its own pair and that the stems add up to the master
 wait 600
+tap SEQ
+turn K2 2
+tap HOME
 tap REC
 wait 100
 key 12 down

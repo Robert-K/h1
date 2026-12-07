@@ -92,6 +92,7 @@ int main(void)
     const void *p;
 
     h1_init(44100);
+    st.seq[1] = 1;
     go(100);
 
     /* ---- the loop ---- */

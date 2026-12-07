@@ -193,6 +193,7 @@ int main(void)
 
     /* ---- layers: their own settings ---- */
     h1_init(44100);
+    st.seq[1] = 1;
     nmo = 0;
     h1_midi_out(mo_fn);
     go(100);

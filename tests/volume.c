@@ -104,6 +104,7 @@ static void set_vol_now(int v)                   /* (no sound in between) */
 static Heard take(int kind, int i, int v)
 {
     h1_init(44100);
+    st.seq[1] = 1;
     ms = 0;
     last_l = 0;
     h1_control_set(H1_ENC_PRESET, i);

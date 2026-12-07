@@ -3,6 +3,7 @@
 wait 600
 # KEY VEL 127, saved: the simulator's strum presses keys with no sensing behind them, which TOUCH would wait for
 tap SEQ
+turn K2 2
 turn SELECT 3
 turn K3 1
 tap HOME

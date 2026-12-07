@@ -129,7 +129,8 @@ all of it.
 
 Time is 96 ticks per quarter note. A bar is 384, 288, 480, 288 or 336 ticks for 4/4, 3/4, 5/4,
 6/8 and 7/8. A loop is 1 to 128 bars (`st.seq[1]` is log2 of the bars; 128 bars of 5/4 is 61,440 ticks,
-inside the events' 16-bit tick). `st.seq[1]` 8 is FREE (`BARS_FREE`): a loop's first take runs with the loop
+inside the events' 16-bit tick). `st.seq[1]` 8 is FREE (`BARS_FREE`), the default; the SEQ page turns it below 1
+(`param_pos`, `pos_value` in ui.c) while the saved value stays 8, so older states and loop records read as they were. FREE: a loop's first take runs with the loop
 as long as it may be (`free_cap`) until REC or a stop, and `free_end` makes it the nearest whole bars. Short of
 it, the take records on to the end as any take does; past it, the events after the end are moved to the start,
 each into its place by tick (the few played between the line and REC), the keys still down end there, and the

@@ -85,6 +85,7 @@ static int all_as_new(int inst)                  /* every algorithm of the instr
 static uint32_t loop_take(int inst, const int *ka, const int *kb)
 {
     h1_init(44100);
+    st.seq[1] = 1;
     ms = 0;
     go(100);
     to(inst, 1);

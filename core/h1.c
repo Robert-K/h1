@@ -30,7 +30,7 @@ static void defaults(void)
     st.glo[0] = 112;                             /* tempo */
     st.glo[2] = 50;                              /* tune: centre */
     st.glo[3] = 100;                             /* bright */
-    st.seq[1] = 1;                               /* 2 bars */
+    st.seq[1] = BARS_FREE;
     st.seq[3] = 1;                               /* the loop snaps to 1/16 */
     st.seq[4] = 1;                               /* steps of 1/16 */
     st.seq[6] = 1;                               /* LAYERS: record, change instrument, record over it */

@@ -71,6 +71,7 @@ int main(void)
     const uint8_t *p;
     h1_init(44100);
     go(300);
+    st.seq[1] = 1;
     st.seq[6] = 1;                               /* LAYERS on */
 
     /* ---- CLEAR ALL takes the layers with it ---- */
