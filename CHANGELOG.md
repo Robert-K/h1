@@ -50,6 +50,9 @@ the LFO is now, at its RATE.
 it. TEMPO follows from the second tap: the last four taps' average, a pause of two seconds starting a new count.
 The beat now runs from the loop's start, so the pulse (and ARP's light) falls on the loop's beats.
 
+**The beat's lights** pulse together, softly, brightest on the beat: REC while a take is armed (and the screen's
+dot), ARP while the arpeggiator is on, and the dot of the layer being recorded.
+
 **The battery**: hold HOME (which still silences everything) and the white keys show the charge, lighting from
 the left: four keys a bar, all sixteen filling over and over on USB power. It shows once at start too. On the
 last bar, a `BATTERY LOW` toast, again every five minutes.
@@ -60,7 +63,7 @@ loads, playing on if the loop played (`LOADED 3`, `SLOT 3 EMPTY`); SAVE + REC + 
 only). Holding SAVE or SEL a moment shows the slots in a view like the layer view's (`SAVE`, `LOAD`, `CLEAR`) and on
 their keys: used ones lit, empty ones glowing, the rest dark. Let go, the keys are as before at once. Each slot's
 card has a dot for each of its layers (muted ones dim). The slot last loaded or stored pulses, its key and its number on
-the card.
+the card. A soloed layer's key in the layer view pulses the same way.
 - The resets move from SAVE to **ENV** (hold: the algorithm, two seconds the instrument, four everything).
 - A tap of SAVE still saves the settings at once (`SAVED`).
 - SEL and ENV open their pages as they come up, as LFO, GLO and SEQ do.

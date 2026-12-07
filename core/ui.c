@@ -128,7 +128,11 @@ static f32 soft_pulse(f32 hz)                    /* 0..1, a rounded square */
 {
     return smooth01(1.6f * (0.5f + 0.5f * cos_turns(tsec * hz)) - 0.3f);
 }
-static f32 arm_pulse(void) { return soft_pulse(2.0f); }
+static f32 slot_pulse(void) { return soft_pulse(1.0f); }   /* the slot last loaded, the soloed layer */
+static f32 beat_pulse(void)                      /* soft_pulse's shape, brightest on the beat */
+{
+    return smooth01(1.6f * (0.5f + 0.5f * cos_turns(vis.beat)) - 0.3f);
+}
 
 static f32 name_t = 0.0f;                        /* seconds since the instrument came up */
 static f32 page_t = 9.0f;                        /* seconds since the page opened */
@@ -368,14 +372,24 @@ static uint32_t lay_heard(void)                  /* bit k: layer k + 1 is there 
     return solo ? solo : have & ~mute;
 }
 
+static uint32_t solo_keys(void)
+{
+    uint32_t m = 0;
+    int i;
+    for (i = 0; i < NLAYER; i++)
+        if (st.layer[i].part && (st.layer[i].rsv[1] & LAY_SOLO))
+            m |= 1u << WHITE_KEY[i];
+    return m;
+}
+
 static uint32_t layview_leds(void)
 {
     uint32_t m = 0, heard = lay_heard();
     int i;
     for (i = 0; i < NLAYER; i++)
-        if ((heard >> i & 1u) && (!(st.layer[i].rsv[1] & LAY_SOLO) || fractf(tsec * 2.5f) < 0.6f))
+        if (heard >> i & 1u)
             m |= 1u << WHITE_KEY[i];
-    return m;
+    return slot_pulse() > 0.7f ? m : m & ~solo_keys();
 }
 
 static APART void lv_toast(int k, const char *what)
@@ -488,7 +502,6 @@ static void slot_read(int i)
     const void *p = slot_used() >> i & 1u ? slot_get(i, &n, 0) : 0;
     slot_lay[i] = p ? h1_song_layers(p, n, &slot_mute[i]) : 0;
 }
-static f32 slot_pulse(void) { return soft_pulse(1.0f); }
 static uint32_t slot_keys(uint32_t of)           /* slots (bit i) as their white keys */
 {
     uint32_t m = 0;
@@ -1588,7 +1601,7 @@ static void draw_seq_mark(void)
         if (s == LOOP_EMPTY || s == LOOP_IDLE)
             return;
         if (s == LOOP_ARMED) {
-            f32 a = arm_pulse();
+            f32 a = beat_pulse();
             if (a > 0.0f)
                 g_disc(228.0f, 228.0f, 4.0f, a);
             return;
@@ -1604,7 +1617,7 @@ static void draw_seq_mark(void)
         if (st.seq[6])                           /* LAYERS: a dot a layer, the one being recorded blinking */
             for (i = 0; i < layers_n && i < NLAYER; i++) {
                 int rec = layer_rec_was && i == layers_n - 1;
-                g_disc(8.0f + (f32)i * 7.0f, 230.0f, 2.2f, rec ? (fractf(tsec * 2.0f) < 0.5f ? 1.0f : 0.3f) : 0.75f);
+                g_disc(8.0f + (f32)i * 7.0f, 230.0f, 2.2f, rec ? 0.3f + 0.7f * beat_pulse() : 0.75f);
             }
         return;
     }
@@ -2116,7 +2129,7 @@ uint32_t h1_key_dim(void)
     for (i = 0; i < NLAYER; i++)
         if (have >> i & 1u)
             m |= 1u << WHITE_KEY[i];
-    return m;
+    return slot_pulse() <= 0.25f ? m | solo_keys() : m;
 }
 
 uint32_t h1_button_leds(void)
@@ -2126,12 +2139,12 @@ uint32_t h1_button_leds(void)
     int s = seq.mode == SEQ_LOOP ? seq.loop_state : LOOP_EMPTY;
     if (page != PG_HOME && page < PG_BUTTONS)
         m |= 1u << PAGE_BTN[page];
-    if (st.ip[st.inst].arp[0] && (page == PG_ARP || vis.beat < 0.25f))
+    if (st.ip[st.inst].arp[0] && (page == PG_ARP || beat_pulse() > 0.7f))
         m |= 1u << H1_BTN_ARP;
     if (st.hud) m |= 1u << H1_BTN_EDIT;
     if (st.keys[3]) m |= 1u << H1_BTN_SEL;
     if (s == LOOP_PLAY || s == LOOP_DUB || s == LOOP_REC) m |= 1u << H1_BTN_PLAY;
-    if (s == LOOP_REC || s == LOOP_DUB || (s == LOOP_ARMED && arm_pulse() > 0.7f)) m |= 1u << H1_BTN_REC;
+    if (s == LOOP_REC || s == LOOP_DUB || (s == LOOP_ARMED && beat_pulse() > 0.7f)) m |= 1u << H1_BTN_REC;
     if (seq.mode == SEQ_STEP) {
         if (seq.playing) m |= 1u << H1_BTN_PLAY;
         if (seq.write) m |= 1u << H1_BTN_REC;
@@ -2144,15 +2157,24 @@ uint32_t h1_button_leds(void)
 uint32_t h1_key_mid(void)
 {
     f32 a = slot_pulse();
-    return slot_view() && slot_cur >= 0 && a > 0.25f && a <= 0.7f ? slot_keys(1u << slot_cur) : 0u;
+    if (a <= 0.25f || a > 0.7f)
+        return 0;
+    if (layview_on())
+        return solo_keys();
+    return slot_view() && slot_cur >= 0 ? slot_keys(1u << slot_cur) : 0u;
 }
 
 uint32_t h1_button_mid(void)
 {
-    f32 a = arm_pulse();
-    if (seq.mode == SEQ_LOOP && seq.loop_state == LOOP_ARMED && a > 0.25f && a <= 0.7f)
-        return 1u << H1_BTN_REC;
-    return 0;
+    f32 a = beat_pulse();
+    uint32_t m = 0;
+    if (a <= 0.25f || a > 0.7f)
+        return 0;
+    if (seq.mode == SEQ_LOOP && seq.loop_state == LOOP_ARMED)
+        m |= 1u << H1_BTN_REC;
+    if (st.ip[st.inst].arp[0] && page != PG_ARP)
+        m |= 1u << H1_BTN_ARP;
+    return m;
 }
 
 /* ---- saved state ------------------------------------------------------------------------ */
