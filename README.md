@@ -10,6 +10,7 @@
 - **Tempo-synced LFO:** or one that restarts with each note
 - **Tap tempo:** hold EDIT and tap the first key
 - **Undo:** hold REC to remove the last layer you recorded
+- **Pinned layer view:** hold PLAY a bit longer and the layer view stays open after you let go
 - **Battery gauge:** hold HOME and the white keys show the charge
 - **Lighter on the CPU:** stacked layers cost up to half as much, so busy loops crackle less
 
@@ -244,6 +245,7 @@ to a DAW. Hold both again to go back. It's never kept, so the FM-1 always starts
 | SEQ + REC | LAYERS on and off (on by default): with it on, each take keeps its own instrument, algorithm and settings |
 | hold REC | Clear the loop or the pattern. With LAYERS on: clear the newest layer of the instrument in hand (`LAYER 3 CLEARED`), and each hold after the one before it, till none is left. Keep holding to three seconds and the screen asks `TAP REC: CLEAR ALL`: tap REC within three seconds to clear everything, or any other button to keep it |
 | hold PLAY | With LAYERS on: the layer view. The white keys are the layers: tap one to mute it, hold one to solo it, hold one and turn SELECT for its volume, hold one and press REC to clear it. A quick tap of PLAY still stops and starts |
+| hold PLAY longer | With LAYERS on: past about half a second the view's corners are marked, and the view stays when PLAY is let go, so PLAY needn't be held for any of the above. A tap of PLAY still stops and starts; hold PLAY again (it closes as the hold passes the same mark) or press any other button to close it |
 | hold PLAY, press OCT+ / OCT- / EDIT | SONG: OCT+ makes a part of the layers heard now (up to 16), OCT- takes the last part off, EDIT turns the song on and off. On, the loop plays one part a pass, in order, round and round |
 | hold HOME | Silence everything, and show the battery on the white keys while you hold it: they light from the left, four keys a bar (a quarter lit is the last bar). On USB power all sixteen light, filling again and again. The same shows for two seconds when the FM-1 starts. On the last bar the screen says `BATTERY LOW`, again every five minutes until it's charged |
 | hold OCT − and OCT + | USB host for a keyboard, or back to the computer (a tap of both is the middle octave) |

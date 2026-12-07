@@ -342,13 +342,16 @@ static APART void set_seq_mode(int m)
 /* ---- the layer view (0.3.1, #55 #63): PLAY held with LAYERS on ---------------------------------
  * The sixteen white keys are the sixteen layers. A tap mutes or unmutes one; held a moment, it is the
  * only one heard (solo), and again, all are. Held with SELECT turned, its volume; held with REC, it is
- * cleared. While the sequencer runs, PLAY stops it only on a quick tap with nothing else touched. */
+ * cleared. While the sequencer runs, PLAY stops it only on a quick tap with nothing else touched.
+ * Held long with nothing touched, the view stays when PLAY is let go (pinned), so the device can be held
+ * in both hands: a tap of PLAY still stops and starts, a long hold again closes it, any other button too. */
 static const uint8_t WHITE_KEY[NLAYER] = {0, 2, 4, 6, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23, 24, 26};
 #define LV_SOLO_MS 800u
-static int lv_play, lv_used, lv_defer, lv_key = -1, lv_key_fired;
+#define LV_PIN_MS 600u
+static int lv_play, lv_pin, lv_used, lv_defer, lv_key = -1, lv_key_fired;
 static uint32_t lv_key_ms;
 
-static int layview_on(void) { return lv_play && (lv_used || now - btn_ms[H1_BTN_PLAY] > 250u); }
+static int layview_on(void) { return lv_play && (lv_pin || lv_used || now - btn_ms[H1_BTN_PLAY] > 250u); }
 
 static int seq_running(void)
 {
@@ -708,6 +711,20 @@ static APART void layview_hold(void)
     mark_dirty();
 }
 
+static void layview_pin(void)
+{
+    if (!lv_play || lv_used || btn_fired[H1_BTN_PLAY] || now - btn_ms[H1_BTN_PLAY] < LV_PIN_MS)
+        return;
+    btn_fired[H1_BTN_PLAY] = 1;
+    if (!lv_pin) {
+        lv_pin = 1;
+        return;
+    }
+    lv_pin = lv_play = 0;
+    lv_used = 1;
+    lv_key = -1;
+}
+
 static APART void layview_volume(int d)
 {
     Layer *l = &st.layer[lv_key];
@@ -758,6 +775,13 @@ static APART void draw_layview(void)
         fit_text(x + 25.0f, y + 16.0f, insts[PART_INST(l->part)]->name, 8.0f, 50.0f, a);
         g_line(x, y + 30.0f, x + 50.0f * (f32)(100 - l->rsv[0]) * 0.01f, y + 30.0f, 2.0f, a * 0.8f);
     }
+    if (lv_pin)
+        for (i = 0; i < 4; i++) {
+            f32 x = i & 1 ? 234.0f : 6.0f, y = i & 2 ? 200.0f : 31.0f;
+            f32 dx = i & 1 ? -8.0f : 8.0f, dy = i & 2 ? -8.0f : 8.0f;
+            g_line(x, y, x + dx, y, 1.6f, 0.8f);
+            g_line(x, y, x, y + dy, 1.6f, 0.8f);
+        }
 }
 
 static int key_pitch(int key)
@@ -930,9 +954,12 @@ SMALL void h1_button(int btn, int down)
     if (!down) {
         btn_held &= ~(1u << btn);
         if (btn == H1_BTN_PLAY) {
-            if (lv_defer && !lv_used && now - btn_ms[btn] < 600u)
+            layview_pin();
+            if (lv_defer && !lv_used && !btn_fired[btn])
                 eng_post(EV_PLAY, 0);
-            lv_play = lv_defer = 0;
+            if (!lv_pin)
+                lv_play = 0;
+            lv_defer = 0;
             lv_key = -1;
         }
         /* a button with a hold does its tap on the way up, and only if the hold never fired */
@@ -992,6 +1019,11 @@ SMALL void h1_button(int btn, int down)
     }
     if (layview_button(btn))
         return;
+    if (lv_pin && btn != H1_BTN_PLAY) {
+        lv_pin = lv_play = 0;
+        lv_used = 1;
+        lv_key = -1;
+    }
     if (slot_used && !lv_play && (btn == H1_BTN_REC || btn == H1_BTN_SAVE) &&
         (btn_held & (1u << H1_BTN_REC | 1u << H1_BTN_SAVE)) == (1u << H1_BTN_REC | 1u << H1_BTN_SAVE)) {
         btn_fired[H1_BTN_REC] = btn_fired[H1_BTN_SAVE] = 3;
@@ -1017,6 +1049,7 @@ SMALL void h1_button(int btn, int down)
     case H1_BTN_PLAY:
         lv_used = 0;
         lv_key = -1;
+        lv_pin &= st.seq[6];
         lv_play = st.seq[6];                     /* LAYERS: held, the layer view */
         lv_defer = lv_play && seq_running();     /* (running: it stops on the way up, if PLAY was only tapped) */
         if (!lv_defer)
@@ -1098,6 +1131,8 @@ static APART void lfo_sync_flip(void)
 static APART void holds(void)
 {
     layview_hold();
+    if (btn_held >> H1_BTN_PLAY & 1u)
+        layview_pin();
     if (slot_hand() && !btn_fired[slot_btn()] && now - btn_ms[slot_btn()] > SLOT_HOLD_MS)
         btn_fired[slot_btn()] = 1;
     if (slot_view() && !slot_fresh) {
@@ -1965,7 +2000,7 @@ SMALL void ui_init(void)
     dirty = 0;                                   /* what is in RAM is what was loaded: nothing to save */
     btn_held = 0;                                /* (and no button is down) */
     ring_kind = 0;
-    lv_play = lv_defer = 0;
+    lv_play = lv_pin = lv_defer = 0;
     lv_key = -1;
     clear_all = 0;
     glob_held = -1;

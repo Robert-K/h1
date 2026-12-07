@@ -4,6 +4,7 @@
  *                while the ARP runs
  *   layer view   PLAY held with LAYERS: a white key mutes its layer, held it solos it, with SELECT its
  *                volume, with REC it is cleared (#55 #63); a quick tap of PLAY still stops
+ *                held long and let go, the view stays until PLAY is held again or another button pressed
  *   layers       a layer's note starts on the layer's own knobs (TILT's BOUNCE, #52)
  *   MIDI page    CHAN, BEND, WHEEL, PEDAL: off as before until set
  *   SETUP page   saved in the state's spare bytes: a 0.3.0 state reads as every setting off, a damaged one too
@@ -302,6 +303,77 @@ int main(void)
         SeqInfo si;
         eng_seq_info(&si);
         CHECK(si.loop_state == LOOP_PLAY, "and starts it at once");
+    }
+
+    /* ---- the layer view pinned: PLAY held long with nothing touched ---- */
+    hold(H1_BTN_PLAY, 800);
+    go(300);
+    CHECK(h1_key_leds() == 1u << WHITE[1], "PLAY held long and let go: the view stays");
+    {
+        SeqInfo si;
+        eng_seq_info(&si);
+        CHECK(si.loop_state == LOOP_PLAY, "and the loop plays on");
+    }
+    h1_key(WHITE[1], 1); go(100); h1_key(WHITE[1], 0); go(40);
+    CHECK(st.layer[1].rsv[1] & LAY_MUTE, "pinned: a tap of a key mutes, PLAY not held");
+    h1_key(WHITE[1], 1); go(100); h1_key(WHITE[1], 0); go(40);
+    i = st.layer[1].rsv[0];
+    h1_key(WHITE[1], 1);
+    go(100);
+    for (int k = 0; k < 5; k++) {
+        h1_encoder(H1_ENC_SELECT, -1);
+        go(120);
+    }
+    h1_key(WHITE[1], 0);
+    go(40);
+    CHECK(!(st.layer[1].rsv[1] & LAY_MUTE) && st.layer[1].rsv[0] == i + 5,
+          "pinned: a key held with SELECT, its volume");
+    tap(H1_BTN_PLAY);
+    go(200);
+    {
+        SeqInfo si;
+        eng_seq_info(&si);
+        CHECK(si.loop_state == LOOP_IDLE, "pinned: a tap of PLAY stops");
+    }
+    CHECK(h1_key_leds() == 1u << WHITE[1], "and the view stays");
+    tap(H1_BTN_PLAY);
+    go(200);
+    {
+        SeqInfo si;
+        eng_seq_info(&si);
+        CHECK(si.loop_state == LOOP_PLAY, "a tap again starts it");
+    }
+    h1_button(H1_BTN_PLAY, 1);
+    go(800);
+    CHECK(h1_key_leds() != 1u << WHITE[1], "PLAY held long again: the view closes, PLAY still held");
+    h1_button(H1_BTN_PLAY, 0);
+    go(300);
+    CHECK(h1_key_leds() != 1u << WHITE[1], "and stays closed when it is let go");
+    {
+        SeqInfo si;
+        eng_seq_info(&si);
+        CHECK(si.loop_state == LOOP_PLAY, "the loop plays on");
+    }
+    note(WHITE[1], 100);
+    CHECK(!(st.layer[1].rsv[1] & LAY_MUTE), "and the keys play again");
+    h1_button(H1_BTN_PLAY, 1);
+    go(800);
+    h1_key(WHITE[1], 1); go(100); h1_key(WHITE[1], 0); go(40);
+    h1_button(H1_BTN_PLAY, 0);
+    go(300);
+    CHECK((st.layer[1].rsv[1] & LAY_MUTE) && h1_key_leds() == 0,
+          "pinned once held long: a key touched after that still leaves it pinned");
+    h1_key(WHITE[1], 1); go(100); h1_key(WHITE[1], 0); go(40);
+    CHECK(!(st.layer[1].rsv[1] & LAY_MUTE), "and a tap unmutes, PLAY not held");
+    tap(H1_BTN_FX);
+    go(300);
+    CHECK(h1_page() == PG_FX && h1_key_leds() != 1u << WHITE[1], "pinned, another button closes it and does its own");
+    tap(H1_BTN_HOME);
+    go(300);
+    {
+        SeqInfo si;
+        eng_seq_info(&si);
+        CHECK(si.loop_state == LOOP_PLAY, "none of the pinning stopped the loop");
     }
 
     /* ---- the keys show what sounds, the steps only on SEQ (#49) ---- */

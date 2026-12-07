@@ -42,6 +42,10 @@ has a bar at the start a note sends it back to.
 in hand, and each hold after the one before it (`LAYER 3 CLEARED`), the other instruments' left. Held on to three
 seconds it still asks `TAP REC: CLEAR ALL`. Without LAYERS, the lot, as before.
 
+**The layer view stays**: hold PLAY a little longer and the view's corners are marked: it is pinned, and stays
+when PLAY is let go, so a layer's volume is a key and SELECT, with the FM-1 in both hands. A tap of PLAY still
+stops and starts; hold it again, or press any other button, and the view closes.
+
 **The LFO page** draws its LFO right of the title: a cycle of SHAPE, as tall as DEPTH, and a dot riding it where
 the LFO is now, at its RATE.
 
