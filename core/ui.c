@@ -123,6 +123,11 @@ static Vis vis;
 static f32 vk[4], vkv[4];
 static uint32_t vrng = 0x9E3779B9u;
 
+static f32 arm_pulse(void)
+{
+    return smooth01(1.6f * (0.5f + 0.5f * cos_turns(tsec * 2.0f)) - 0.3f);
+}
+
 static f32 name_t = 0.0f;                        /* seconds since the instrument came up */
 static f32 page_t = 9.0f;                        /* seconds since the page opened */
 static f32 knob_touch[4] = {9.0f, 9.0f, 9.0f, 9.0f};
@@ -1486,8 +1491,9 @@ static void draw_seq_mark(void)
         if (s == LOOP_EMPTY || s == LOOP_IDLE)
             return;
         if (s == LOOP_ARMED) {
-            if (fractf(tsec * 2.0f) < 0.5f)
-                g_disc(228.0f, 228.0f, 4.0f, 1.0f);
+            f32 a = arm_pulse();
+            if (a > 0.0f)
+                g_disc(228.0f, 228.0f, 4.0f, a);
             return;
         }
         g_line(0.0f, 238.5f, 240.0f * seq.loop_pos, 238.5f, 2.0f, s == LOOP_PLAY ? 0.6f : 1.0f);
@@ -2015,7 +2021,7 @@ uint32_t h1_button_leds(void)
 {
     static const int8_t PAGE_BTN[PG_BUTTONS] = {H1_BTN_HOME, H1_BTN_FX, H1_BTN_SEL, H1_BTN_ENV, H1_BTN_LFO, H1_BTN_GLO, H1_BTN_ARP, H1_BTN_SEQ};
     uint32_t m = 0;
-    int s = seq.mode == SEQ_LOOP ? seq.loop_state : LOOP_EMPTY, blink = fractf(tsec * 2.5f) < 0.5f;
+    int s = seq.mode == SEQ_LOOP ? seq.loop_state : LOOP_EMPTY;
     if (page != PG_HOME && page < PG_BUTTONS)
         m |= 1u << PAGE_BTN[page];
     if (st.ip[st.inst].arp[0] && (page == PG_ARP || vis.beat < 0.25f))
@@ -2023,7 +2029,7 @@ uint32_t h1_button_leds(void)
     if (st.hud) m |= 1u << H1_BTN_EDIT;
     if (st.keys[3]) m |= 1u << H1_BTN_SEL;
     if (s == LOOP_PLAY || s == LOOP_DUB || s == LOOP_REC) m |= 1u << H1_BTN_PLAY;
-    if (s == LOOP_REC || s == LOOP_DUB || (s == LOOP_ARMED && blink)) m |= 1u << H1_BTN_REC;
+    if (s == LOOP_REC || s == LOOP_DUB || (s == LOOP_ARMED && arm_pulse() > 0.7f)) m |= 1u << H1_BTN_REC;
     if (seq.mode == SEQ_STEP) {
         if (seq.playing) m |= 1u << H1_BTN_PLAY;
         if (seq.write) m |= 1u << H1_BTN_REC;
@@ -2031,6 +2037,14 @@ uint32_t h1_button_leds(void)
     if (st.octave < 0) m |= 1u << H1_BTN_OCTDN;
     if (st.octave > 0) m |= 1u << H1_BTN_OCTUP;
     return m;
+}
+
+uint32_t h1_button_mid(void)
+{
+    f32 a = arm_pulse();
+    if (seq.mode == SEQ_LOOP && seq.loop_state == LOOP_ARMED && a > 0.25f && a <= 0.7f)
+        return 1u << H1_BTN_REC;
+    return 0;
 }
 
 /* ---- saved state ------------------------------------------------------------------------ */

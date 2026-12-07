@@ -836,6 +836,7 @@ void app_frame(void)
         b = (b & ~play) | (b & play ? LED_PLAY_GREEN : 0u);
         dim = (dim & ~play) | (dim & play ? LED_PLAY_GREEN : 0u);
         plat_lights(b, k, dim, h1_key_dim() & ~k, 2);
+        plat_lights_mid(h1_button_mid() & ~b, 0);
     }
     speak();
     /* the state's save erases flash, which stalls the sound for a moment: only when nothing is sounding. The
