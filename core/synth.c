@@ -1881,7 +1881,7 @@ static void clock_send(f32 dticks)
 }
 
 const void *volatile eng_load_p;
-volatile uint32_t eng_load_n;
+volatile uint32_t eng_load_n, eng_loaded;
 
 static void handle(uint32_t e)
 {
@@ -1902,7 +1902,8 @@ static void handle(uint32_t e)
         int run = seq_running();
         step_stop();
         loop_release();
-        h1_loop_load(eng_load_p, eng_load_n);
+        slot_take(eng_load_p, eng_load_n);
+        eng_loaded++;
         if (run && st.seq[0] == SEQ_STEP)
             step_start();
         else if (run && loop_state == LOOP_IDLE)

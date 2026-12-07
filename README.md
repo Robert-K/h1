@@ -5,7 +5,7 @@
 - **Velocity from the keys:** notes play louder the harder you press, no hardware mod
 - **Effects per instrument:** each instrument keeps its own echo and reverb, so changing instrument no longer changes the effects on the loop
 - **MIDI clock:** follow a DAW or drum machine's tempo, or send yours to them
-- **Saved loops:** keep up to eight loops and switch between them (SAVE or SEL + a white key)
+- **Save slots:** store the loop and every setting in one of eight slots, and switch between them (SAVE or SEL + a white key)
 - **Loops of any length:** no need to set the bar count first; the loop ends on the bar where you press REC again
 - **Tempo-synced LFO:** or one that restarts with each note
 - **Tap tempo:** hold EDIT and tap the first key
@@ -15,7 +15,7 @@
 
 ### Changes from h1
 
-- **Resets:** hold ENV to reset the algorithm, two seconds for the instrument, four for everything. SAVE is for saved loops now; a tap still saves the settings.
+- **Resets:** hold ENV to reset the algorithm, two seconds for the instrument, four for everything. SAVE is for the slots now; a tap still saves the settings.
 - **Velocity:** the keys play at touch velocity from the start. Set KEY VEL on the PLAY page to 127 for the old fixed velocity.
 - **PLAY page:** FX (EACH or ALL) is gone, since every instrument has its own effects. CLOCK takes its place.
 - **USB recording:** always at full level. MASTER only sets the speaker and headphones.
@@ -248,12 +248,13 @@ to a DAW. Hold both again to go back. It's never kept, so the FM-1 always starts
 | hold HOME | Silence everything, and show the battery on the white keys while you hold it: they light from the left, four keys a bar (a quarter lit is the last bar). On USB power all sixteen light, filling again and again. The same shows for two seconds when the FM-1 starts. On the last bar the screen says `BATTERY LOW`, again every five minutes until it's charged |
 | hold OCT − and OCT + | USB host for a keyboard, or back to the computer (a tap of both is the middle octave) |
 | SAVE | Save the settings now, even while a tail still rings (`SAVED`). They also save by themselves once nothing sounds |
-| SAVE + a white key | Store the loop and its song (the steps, the layers, the sequencer's settings) in one of eight slots, the first eight white keys: `SAVED 3`. Only while the sequencer is stopped (`STOP TO SAVE`): storing stalls the sound for a moment. Held a moment, SAVE shows the slots on the screen and on their keys, the ones that hold something lit and the empty ones glowing, the other keys dark, until it is let go. On the screen each slot has a dot for each of its layers (a muted one dim); the slot last loaded or stored has its number pulsing, and its key pulses |
+| SAVE + a white key | Store the loop and every setting in that slot (`SAVED 3`). The first eight white keys are the eight slots. A slot that holds something is stored over. Only while the sequencer is stopped (`STOP TO SAVE`): storing stalls the sound for a moment |
+| SEL + a white key | Load that slot: its loop and settings replace what is there (`LOADED 3`). Playing, it plays on. An empty slot starts from scratch: the loop empty and every setting as new (`INIT 3`). There is no undo, so store first what you want to keep |
 | SAVE + REC + a white key | Clear that slot (`CLEARED 3`), stopped only (`STOP TO CLEAR`) |
-| SEL + a white key | Load that slot's loop and song in place of what is there (`LOADED 3`, or `SLOT 3 EMPTY`). Playing, it plays on. Holding SEL shows the slots too |
+| hold SAVE or SEL | The slots, on the screen and on the white keys: lit where a slot holds something, glowing where it is empty. Each slot's card has a dot for each of its layers (a muted one dim). The slot last loaded or stored pulses, its number and its key |
 | hold ENV | Reset the algorithm in hand: its four knobs go back to how they came |
 | hold ENV for two seconds | Reset this instrument: every algorithm's knobs, and its FX, ENV, LFO and ARP pages |
-| hold ENV for four seconds | Reset every instrument, and the KEYS and GLOBAL pages. The sequencer and what it holds are left alone |
+| hold ENV for four seconds | Reset every instrument, and the KEYS and GLOBAL pages. The sequencer and what it holds are left alone. To start over with everything, the loop too, load an empty slot |
 
 A button with a hold does its tap when you let go, so holding SEQ or GLO never opens the page, and
 holding EDIT never pins the strip.
@@ -329,9 +330,13 @@ restart (power off a second or two after closing a take; a long loop takes a lit
 left playing has room for dozens of takes this way (three, once it passes about 600 notes); stopping it
 with PLAY clears the space again. The
 instrument in hand and its knobs save once nothing is sounding. The step pattern and every instrument's settings save by themselves.
-To keep more than one loop, store it in a slot (SAVE + a white key) and load it back later (SEL + the key);
-SAVE + REC + the key empties it:
-eight slots, each a loop and its song, kept through a power-off and through what the loop does meanwhile.
+
+**Slots** keep more than one piece of work. A slot holds the loop with its steps, layers and SONG parts, and
+every setting: each instrument's knobs and its FX, ENV, LFO and ARP pages, and the KEYS, GLOBAL, SEQ, PLAY, MIDI and
+SETUP pages. SAVE + a white key stores all of it in that slot, SEL + the key loads it back, and SAVE + REC + the key
+clears the slot. A slot is a copy: what you change after loading one stays out of it until you store it again, and
+the slots are kept through a power-off. Loading sets the PLAY, MIDI and SETUP pages too, so MIDI's channel, CLOCK
+and MAX VOL come with the slot. Loading an empty slot starts from scratch.
 
 **SONG** makes parts of the layers and plays them one after another. In the layer view (PLAY held),
 mute the layers a part should leave out and press OCT+: that is a part. Make up to sixteen, then press

@@ -128,13 +128,16 @@ void h1_loop_saved(void);
  * together and the loop's alone; dirty() moves with the song too, and h1_song is called with h1_loop for a save. */
 #define H1_SONG_MAX 2352u
 const void *h1_song(uint32_t *size);
-/* Loop slots: H1_NSLOT places the port keeps a loop and its song in. used: bit i, slot i holds one. get: slot i's
- * loop and song as h1_loop_load takes them, or 0; load 1 when it is to be loaded, 0 for a look. put: store h1_loop's and h1_song's blobs in slot i, 0 when it
- * took them. clear: empty slot i, 0 when it did. SAVE + a white key stores (stopped only), SEL + one loads, SAVE +
- * REC + one clears (stopped only), from the main loop. */
+/* Slots: H1_NSLOT places the port keeps the whole device in: the loop, its song and the state. used: bit i, slot i
+ * holds one. get: slot i's record, the three blobs put gave one after the other, or 0; load 1 when it is to be
+ * loaded, 0 for a look. put: store h1_loop's, h1_song's and h1_state's blobs in slot i, in that order, 0 when it
+ * took them. clear: empty slot i, 0 when it did. SAVE + a white key stores (stopped only), SEL + one loads (an
+ * empty slot: everything as new), SAVE + REC + one clears (stopped only), from the main loop. A record of a loop
+ * and its song alone (before the state went in) loads the two and leaves the settings. */
 #define H1_NSLOT 8
 void h1_slots(uint32_t (*used)(void), const void *(*get)(int slot, uint32_t *size, int load),
-              int (*put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn),
+              int (*put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn, const void *state,
+                         uint32_t stn),
               int (*clear)(int slot));
 uint32_t h1_song_layers(const void *blob, uint32_t size, uint16_t *muted);   /* a slot's record: its layers (bit i:
                                                  * layer i + 1), the muted ones in *muted */

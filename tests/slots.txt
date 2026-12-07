@@ -1,4 +1,4 @@
-# Loop slots in the flash (app.c's slot_put and slot_get): SAVE + a white key stores the loop and its song, SEL +
+# Slots in the flash (app.c's slot_put and slot_get): SAVE + a white key stores the loop, its song and the state, SEL +
 # one loads it, and the ring then keeps what was loaded through a power-off. Run by tests/run_tests.sh in fm1-base's
 # host simulator: ./build.sh --host, then app/build/host/h1_host tests/slots.txt app/build/host
 wait 600
@@ -30,10 +30,10 @@ wait 100
 key 4 up
 release SAVE
 wait 200
-expect data.0xA1000 255
+expect data.0xA3000 255
 tap PLAY
 wait 300
-# stopped: SAVE + the third white key, slot 3, at 0x97000 + 2 x 20 KiB (its header: "H1SS")
+# stopped: SAVE + the third white key, slot 3, at 0x97000 + 2 x 24 KiB (its header: "H1SS")
 press SAVE
 wait 100
 key 4 down
@@ -41,11 +41,11 @@ wait 100
 key 4 up
 release SAVE
 wait 300
-expect data.0xA1000 0x48
-expect data.0xA1001 0x31
-expect data.0xA1002 0x53
-expect data.0xA1003 0x53
-# the loop cleared; slot 1 is empty (SLOT 1 EMPTY), so SEL + its key leaves it so
+expect data.0xA3000 0x48
+expect data.0xA3001 0x31
+expect data.0xA3002 0x53
+expect data.0xA3003 0x53
+# the loop cleared; slot 1 is empty, so SEL + its key brings everything back as new (INIT 1)
 press REC
 wait 3300
 release REC
@@ -109,4 +109,4 @@ key 4 up
 release REC
 release SAVE
 wait 300
-expect data.0xA1000 255
+expect data.0xA3000 255

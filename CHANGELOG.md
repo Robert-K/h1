@@ -57,10 +57,12 @@ dot), ARP while the arpeggiator is on, and the dot of the layer being recorded.
 the left: four keys a bar, all sixteen filling over and over on USB power. It shows once at start too. On the
 last bar, a `BATTERY LOW` toast, again every five minutes.
 
-**Loop slots**: eight places for a loop and its song (the steps, the layers, SONG's parts, the sequencer's
-settings), on the first eight white keys. SAVE + a key stores, stopped only (`SAVED 3`, `STOP TO SAVE`); SEL + a key
-loads, playing on if the loop played (`LOADED 3`, `SLOT 3 EMPTY`); SAVE + REC + a key clears (`CLEARED 3`, stopped
-only). Holding SAVE or SEL a moment shows the slots in a view like the layer view's (`SAVE`, `LOAD`, `CLEAR`) and on
+**Save slots**: eight copies of everything, on the first eight white keys. A slot holds the loop and its song (the
+steps, the layers, SONG's parts) and every setting: each instrument's knobs and its FX, ENV, LFO and ARP pages, and
+the KEYS, GLOBAL, SEQ, PLAY, MIDI and SETUP pages. SAVE + a key stores, stopped only (`SAVED 3`, `STOP TO SAVE`); SEL +
+a key loads in place of everything, playing on if the loop played (`LOADED 3`), and an empty slot starts from
+scratch, the loop empty and every setting as new (`INIT 3`); SAVE + REC + a key clears (`CLEARED 3`, stopped only).
+What changes after a load stays out of the slot until it is stored again. Holding SAVE or SEL a moment shows the slots in a view like the layer view's (`SAVE`, `LOAD`, `CLEAR`) and on
 their keys: used ones lit, empty ones glowing, the rest dark. Let go, the keys are as before at once. Each slot's
 card has a dot for each of its layers (muted ones dim). The slot last loaded or stored pulses, its key and its number on
 the card. A soloed layer's key in the layer view pulses the same way.

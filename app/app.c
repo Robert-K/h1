@@ -573,20 +573,24 @@ static void ring_step(void)
     }
 }
 
-/* ---- loop slots (h1_slots): a loop and its song kept apart from the ring, H1_NSLOT of them under it, each
- * as one record at the start of its own RING_SECT sectors: a header page (magic, length, CRC-32), the blob after.
+/* ---- slots (h1_slots): a loop, its song and the state kept apart from the ring, H1_NSLOT of them under it, each
+ * as one record at the start of its own SLOT_SECT sectors: a header page (magic, length, CRC-32), the blobs after.
  * Stored only while the sequencer is stopped: the erases stall the sound. */
 #define SLOT_BASE PLAT_DATA_LO
 #define SLOT_MAGIC 0x53533148u                   /* "H1SS" */
-typedef char slots_under_the_ring[SLOT_BASE + H1_NSLOT * RING_SLOT_BYTES <= RING_BASE ? 1 : -1];
-static uint32_t slot_off(int i) { return SLOT_BASE + (uint32_t)i * RING_SLOT_BYTES; }
+#define SLOT_SECT 6u
+#define SLOT_BYTES (SLOT_SECT * 4096u)
+#define SLOT_MAX (SLOT_BYTES - RING_BODY)
+typedef char slots_under_the_ring[SLOT_BASE + H1_NSLOT * SLOT_BYTES <= RING_BASE ? 1 : -1];
+typedef char everything_fits_a_slot[H1_LOOP_MAX + H1_SONG_MAX + PLAT_STORE_MAX <= SLOT_MAX ? 1 : -1];
+static uint32_t slot_off(int i) { return SLOT_BASE + (uint32_t)i * SLOT_BYTES; }
 static uint32_t slots_used(void)
 {
     uint32_t m = 0;
     int i;
     for (i = 0; i < H1_NSLOT; i++) {
         const uint8_t *h = plat_data(slot_off(i));
-        if (h && rd32(h) == SLOT_MAGIC && rd32(h + 4) <= RING_MAX)
+        if (h && rd32(h) == SLOT_MAGIC && rd32(h + 4) <= SLOT_MAX)
             m |= 1u << i;
     }
     return m;
@@ -606,26 +610,27 @@ static const void *slot_get(int i, uint32_t *size, int load)
         ring_force = 1;                              /* (the ring keeps what is loaded through a power-off) */
     return h + RING_BODY;
 }
-static int slot_put(int i, const void *loop, uint32_t n, const void *song, uint32_t sn)
+static int slot_put(int i, const void *loop, uint32_t n, const void *song, uint32_t sn, const void *state,
+                    uint32_t stn)
 {
     uint8_t page[RING_PAGE];
-    const uint8_t *a = (const uint8_t *)loop, *b = (const uint8_t *)song;
-    uint32_t off = slot_off(i), at, k, crc = 0xFFFFFFFFu;
-    if (n + sn > RING_MAX)
+    const uint8_t *a = (const uint8_t *)loop, *b = (const uint8_t *)song, *c = (const uint8_t *)state;
+    uint32_t off = slot_off(i), at, k, all = n + sn + stn, crc = 0xFFFFFFFFu;
+    if (all > SLOT_MAX)
         return -1;
-    for (k = 0; k < RING_SECT; k++)
+    for (k = 0; k < SLOT_SECT; k++)
         if (plat_data_erase(off + k * 4096u) != 0)
             return -1;
-    for (at = 0; at < n + sn; at += RING_PAGE) {
-        uint32_t m = n + sn - at < RING_PAGE ? n + sn - at : RING_PAGE;
+    for (at = 0; at < all; at += RING_PAGE) {
+        uint32_t m = all - at < RING_PAGE ? all - at : RING_PAGE;
         for (k = 0; k < m; k++)
-            page[k] = at + k < n ? a[at + k] : b[at + k - n];
+            page[k] = at + k < n ? a[at + k] : at + k < n + sn ? b[at + k - n] : c[at + k - n - sn];
         crc = crc32_run(crc, page, m);
         if (plat_data_write(off + RING_BODY + at, page, m) != 0)
             return -1;
     }
     wr32(page, SLOT_MAGIC);
-    wr32(page + 4, n + sn);
+    wr32(page + 4, all);
     wr32(page + 8, ~crc);
     return plat_data_write(off, page, 12) != 0 || !slot_whole(i) ? -1 : 0;
 }

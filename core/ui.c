@@ -16,8 +16,8 @@
  *              was until the knob is turned back through it.
  *              With the first key: tap tempo, the tempo the toast while EDIT is held, on the beat.
  *   SAVE       saves now (everything saves by itself too, once nothing sounds)
- *   SAVE SEL   held, the slots: with a white key, store the loop and its song there (stopped), or load it.
- *              SAVE and REC with a key clear that slot.
+ *   SAVE SEL   held, the slots: with a white key, store everything there (the loop, its song and every setting;
+ *              stopped), or load it (an empty slot: everything as new). SAVE and REC with a key clear that slot.
  *   ENV held   resets the four knobs of the algorithm in hand; held on, this instrument (every
  *              algorithm's knobs and its pages); held four seconds, every instrument and the KEYS
  *              and GLOBAL pages (the sequencer and what it holds are left alone)
@@ -472,18 +472,21 @@ static APART int layview_button(int btn)
     return 1;
 }
 
-/* ---- loop slots: SAVE + a white key stores the loop and its song there, SEL + one loads (h1_slots) ---- */
+/* ---- slots: SAVE + a white key stores the loop, its song and the state there, SEL + one loads (h1_slots) ---- */
 static uint32_t (*slot_used)(void);
 static const void *(*slot_get)(int slot, uint32_t *size, int load);
-static int (*slot_put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn);
+static int (*slot_put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn, const void *state,
+                       uint32_t stn);
 static int (*slot_clear)(int slot);
 static int slot_down = -1;
 static int slot_cur = -1;                        /* the slot last loaded or stored */
 static int slot_fresh;                           /* slot_lay read since SAVE or SEL went down */
 static uint16_t slot_lay[H1_NSLOT], slot_mute[H1_NSLOT];
+static uint32_t slot_loaded;                     /* eng_loaded as the UI last took a load in hand */
 #define SLOT_HOLD_MS 400u
 void h1_slots(uint32_t (*used)(void), const void *(*get)(int slot, uint32_t *size, int load),
-              int (*put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn),
+              int (*put)(int slot, const void *loop, uint32_t n, const void *song, uint32_t sn, const void *state,
+                         uint32_t stn),
               int (*clear)(int slot))
 {
     slot_used = used;
@@ -542,15 +545,16 @@ static APART int slot_key(int key, int down)
             slot_read(k);
         }
     } else if (save) {
-        uint32_t n, sn;
-        const void *lp, *sp;
+        uint32_t n, sn, stn;
+        const void *lp, *sp, *tp;
         if (!slot_stopped()) {
             toast("STOP TO SAVE", 0, 0, 0, -1);
             return 1;
         }
         lp = h1_loop(&n);
         sp = h1_song(&sn);
-        if (slot_put(k, lp, n, sp, sn))
+        tp = h1_state(&stn);
+        if (slot_put(k, lp, n, sp, sn, tp, stn))
             toast("SAVE FAILED ", k + 1, 1, 0, -1);
         else {
             toast("SAVED ", k + 1, 1, 0, -1);
@@ -558,20 +562,34 @@ static APART int slot_key(int key, int down)
         }
         slot_read(k);
     } else {
-        uint32_t n;
-        const void *p = slot_get(k, &n, 1);
-        if (!p) {
-            toast("SLOT ", k + 1, 1, " EMPTY", -1);
+        uint32_t n = 0;
+        int had = slot_used() >> k & 1u;
+        const void *p = had ? slot_get(k, &n, 1) : 0;
+        if (had && !p) {
+            toast("LOAD FAILED ", k + 1, 1, 0, -1);
             return 1;
         }
         eng_load_p = p;
         eng_load_n = n;
         eng_post(EV_LOAD, 0);
-        toast("LOADED ", k + 1, 1, 0, -1);
+        toast(p ? "LOADED " : "INIT ", k + 1, 1, 0, -1);
         slot_cur = k;
-        mark_dirty();
     }
     return 1;
+}
+
+/* every frame: once the engine has taken a slot (its state in st), the picture follows it, and the state is saved */
+static void slot_took(void)
+{
+    if (eng_loaded == slot_loaded)
+        return;
+    slot_loaded = eng_loaded;
+    page = PG_HOME;
+    vis.fresh = 1;
+    vis.enter = 0.0f;
+    vis.algo = vis.algo_prev = st.ip[st.inst].algo;
+    vis.algo_t = 1.0f;
+    mark_dirty();
 }
 
 /* the view while SAVE or SEL is held: a card for each slot, two rows of four, the white keys' order */
@@ -1848,6 +1866,7 @@ void ui_frame(uint32_t now_ms)
     last_ms = now;
     frame_n++;
     tsec += dt;
+    slot_took();
     holds();
 
     eng_snapshot(&vis);

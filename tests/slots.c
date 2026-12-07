@@ -1,8 +1,10 @@
-/* Loop slots, on the core alone (the slots in RAM here; tests/slots.txt has app.c's in the flash). Run by
+/* Slots, on the core alone (the slots in RAM here; tests/slots.txt has app.c's in the flash). Run by
  * tests/run_tests.sh.
  *
- *   SAVE + key   the loop and its song into that slot, only stopped; the key plays nothing; no reset however long
- *   SEL + key    a slot's loop back, playing on if the loop played; an empty one says so; SEL's tap opens KEYS
+ *   SAVE + key   the loop, its song and the state into that slot, only stopped; the key plays nothing; no reset
+ *                however long
+ *   SEL + key    a slot's loop and settings back, playing on if the loop played; an empty one: everything as new;
+ *                a slot from before the state went in: its loop, the settings left; SEL's tap opens KEYS
  *   SAVE+REC+key that slot emptied, only stopped
  *   a tap of SAVE  the settings saved at once, as before the slots
  *   view         held a moment, the slots on the screen and on the white keys (used lit, empty glowing, no other
@@ -38,7 +40,7 @@ static void take(int key)
     go(300);
 }
 
-static uint8_t slot[H1_NSLOT][H1_LOOP_MAX + H1_SONG_MAX];
+static uint8_t slot[H1_NSLOT][H1_LOOP_MAX + H1_SONG_MAX + sizeof(H1State)];
 static uint32_t slot_n[H1_NSLOT];
 static uint32_t used(void)
 {
@@ -55,11 +57,12 @@ static const void *get(int i, uint32_t *n, int load)
     *n = slot_n[i];
     return slot_n[i] ? slot[i] : 0;
 }
-static int put(int i, const void *a, uint32_t n, const void *b, uint32_t sn)
+static int put(int i, const void *a, uint32_t n, const void *b, uint32_t sn, const void *c, uint32_t cn)
 {
     memcpy(slot[i], a, n);
     memcpy(slot[i] + n, b, sn);
-    slot_n[i] = n + sn;
+    memcpy(slot[i] + n + sn, c, cn);
+    slot_n[i] = n + sn + cn;
     return 0;
 }
 static int clr(int i)
@@ -190,7 +193,6 @@ int main(void)
     tap(H1_BTN_REC);
     go(300);
     CHECK(!eng_seq_has(st.inst), "all cleared");
-    CHECK(!strcmp(with(H1_BTN_SEL, 0), "SLOT 1 EMPTY"), "SEL + an empty slot");
     CHECK(!strcmp(with(H1_BTN_SEL, 4), "LOADED 3") && eng_seq_has(st.inst), "SEL + slot 3: the loop back");
     CHECK(h1_page() == 0, "SEL + key: no KEYS page");
     CHECK(!playing(), "it was stopped: stopped");
@@ -204,6 +206,53 @@ int main(void)
     tap(H1_BTN_SEL);
     CHECK(h1_page() == PG_KEYS, "a tap of SEL: the KEYS page");
     tap(H1_BTN_SEL);
+
+    /* the settings go with the slot: instrument, knobs, FX, ARP, tempo, MIDI's channel */
+    {
+        int inst = (st.inst + 3) % NINST, other = (inst + 5) % NINST;
+        uint8_t knob, fx0, arp0, tempo = 97;
+        h1_state_saved();
+        st.inst = (uint8_t)inst;
+        KNOBS_NOW(inst)[2] = 13;
+        st.ip[inst].fx[0] = (uint8_t)(st.ip[inst].fx[0] == 7 ? 8 : 7);
+        st.ip[inst].arp[0] = 1;
+        st.glo[0] = tempo;
+        opt[OPT_CHAN] = 5;
+        opt_pack();
+        knob = KNOBS_NOW(inst)[2];
+        fx0 = st.ip[inst].fx[0];
+        arp0 = st.ip[inst].arp[0];
+        CHECK(!strcmp(with(H1_BTN_SAVE, 9), "SAVED 6"), "SAVE + the sixth white key");
+        st.inst = (uint8_t)other;
+        KNOBS(inst, st.ip[inst].algo)[2] = 88;
+        st.ip[inst].fx[0] = 0;
+        st.ip[inst].arp[0] = 0;
+        st.glo[0] = 140;
+        opt[OPT_CHAN] = 0;
+        opt_pack();
+        CHECK(!strcmp(with(H1_BTN_SEL, 9), "LOADED 6"), "SEL + slot 6");
+        CHECK(h1_instrument() == inst && KNOBS_NOW(inst)[2] == knob && st.ip[inst].fx[0] == fx0 &&
+              st.ip[inst].arp[0] == arp0, "the instrument in hand, its knobs, FX and ARP as stored");
+        CHECK(st.glo[0] == tempo && h1_midi_channel() == 5, "the tempo and MIDI's channel as stored");
+        CHECK(h1_state_dirty() || (go(1600), h1_state_dirty()), "and the settings are to be saved");
+    }
+
+    /* an empty slot: everything as new, the loop empty */
+    CHECK(!strcmp(with(H1_BTN_SEL, 0), "INIT 1"), "SEL + an empty slot: INIT 1");
+    CHECK(!eng_seq_has(st.inst) && h1_instrument() == 0 && st.glo[0] == 112 && h1_midi_channel() == 0 &&
+          st.ip[0].algo == insts[0]->def.algo && KNOBS_NOW(0)[0] == insts[0]->def.knob0[0],
+          "the loop gone, the first instrument, every setting as new");
+    CHECK(h1_loop_dirty(), "and the empty loop is to be saved");
+    CHECK(!strcmp(with(H1_BTN_SEL, 4), "LOADED 3") && eng_seq_has(st.inst), "slot 3 back after it");
+
+    /* a slot from before the state went in: its loop and song, the settings left as they are */
+    {
+        uint32_t lp = 12u + 8u * ((uint32_t)slot[2][6] | (uint32_t)slot[2][7] << 8);
+        slot_n[2] = lp + H1_SONG_MAX;
+        st.glo[0] = 131;
+        CHECK(!strcmp(with(H1_BTN_SEL, 4), "LOADED 3") && eng_seq_has(st.inst) && st.glo[0] == 131,
+              "an old slot: the loop back, the tempo left");
+    }
 
     /* the resets: on ENV */
     KNOBS_NOW(st.inst)[0] = 37;

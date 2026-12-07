@@ -19,7 +19,7 @@ rm -f "$out/export.syx"
 python3 tools/h1_loop_mid.py "$out/export.syx" "$out/export.mid" > "$out/export.txt"
 cat "$out/export.txt"
 grep -q "h1 loop: 51 notes, 3 tracks" "$out/export.txt"
-# loop slots in the flash: stored, loaded, and the loaded loop kept through a power-off
+# slots in the flash: stored, loaded, and the loaded loop kept through a power-off
 "$out/h1_host" tests/slots.txt "$out"
 # KEY VEL TOUCH: the keys at the velocity the sensing reads; CLOCK OUT's start and stop over USB
 "$out/h1_host" tests/touch.txt "$out"
@@ -110,7 +110,7 @@ ASAN_OPTIONS=detect_leaks=0 build/h1lfokey
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/lastlayer.c -o build/h1lastlayer -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1lastlayer
-# loop slots: SAVE + a key stores (stopped), SEL + a key loads (playing on), the resets on ENV
+# slots: SAVE + a key stores (stopped), SEL + a key loads everything (playing on), an empty one starts afresh, the resets on ENV
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/slots.c -o build/h1slots -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1slots

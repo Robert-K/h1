@@ -309,10 +309,13 @@ enum { EV_NOTE_ON = 1, EV_NOTE_OFF, EV_PANIC, EV_INST, EV_UNLATCH, EV_REC, EV_PL
        EV_CLEAR_LAY,             /* a = 1..NLAYER: what that layer holds, and the layer */
        EV_NOTE_MOVE,             /* a key held through an octave change: a = from, bits 16..22 to, 24..30 velocity */
        EV_CLOCK,                 /* CLOCK IN's transport: a = 1 start, 2 continue (from ci_cont), 0 stop */
-       EV_LOAD,
-       EV_TAP };                 /* a tap of tap tempo (EDIT held, the first key) */                /* a slot's loop and song in place of these (eng_load_p): on playing if they played */
+       EV_LOAD,                  /* a slot's record in place of what is there (eng_load_p, slot_take; none: as new),
+                                  * on playing if it played */
+       EV_TAP };                 /* a tap of tap tempo (EDIT held, the first key) */
 extern const void *volatile eng_load_p;
 extern volatile uint32_t eng_load_n;
+extern volatile uint32_t eng_loaded;     /* counts the EV_LOADs done: the UI takes the state in hand after one */
+void slot_take(const void *blob, uint32_t size);
 enum { LOOP_EMPTY, LOOP_IDLE, LOOP_ARMED, LOOP_REC, LOOP_PLAY, LOOP_DUB };
 enum { SEQ_LOOP, SEQ_STEP };
 enum { CLICK_REC, CLICK_ON, CLICK_OFF };       /* the metronome: while recording, always, never */

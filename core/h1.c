@@ -184,7 +184,7 @@ SMALL static void song_tidy(void)
     if (!songp.n) songp.on = 0;
 }
 
-SMALL int h1_state_load(const void *blob, uint32_t size)
+SMALL static int state_take(const void *blob, uint32_t size)
 {
     const uint8_t *b = (const uint8_t *)blob;
     uint8_t *d = (uint8_t *)&st;
@@ -288,6 +288,13 @@ SMALL int h1_state_load(const void *blob, uint32_t size)
         st.inst = keep;
     }
     song_tidy();
+    return 0;
+}
+
+SMALL int h1_state_load(const void *blob, uint32_t size)
+{
+    if (state_take(blob, size))
+        return -1;
     eng_init(0);
     ui_init();
     song_saved = song_hash();                    /* (the state has it: no record needed until it moves) */
@@ -435,6 +442,32 @@ uint32_t h1_song_layers(const void *blob, uint32_t size, uint16_t *muted)
                 *muted |= (uint16_t)(1u << i);
         }
     return have;
+}
+
+/* EV_LOAD, in the render: a slot's record (the loop, its song, then the state), or with none the state as the
+ * device first came up, the loop empty. A record from before the slots kept the state has the loop and song alone. */
+SMALL void slot_take(const void *blob, uint32_t size)
+{
+    const uint8_t *b = (const uint8_t *)blob;
+    uint32_t at, sn = 0;
+    if (!b) {
+        defaults();
+        opt_unpack();
+        eng_init(0);
+        songp.on = songp.n = 0;
+        songp.known = 0;
+        song_saved = ~song_hash();               /* (the ring keeps the empty loop through a power-off) */
+        return;
+    }
+    at = size >= 12u ? 12u + 8u * ((uint32_t)b[6] | (uint32_t)b[7] << 8) : size;
+    if (at > size)
+        at = size;
+    if (size >= at + SONG_N0 && b[at] == (uint8_t)SONG_MAGIC && b[at + 1] == (uint8_t)(SONG_MAGIC >> 8)
+        && b[at + 2] == (uint8_t)(SONG_MAGIC >> 16) && b[at + 3] == (uint8_t)(SONG_MAGIC >> 24))
+        sn = size >= at + SONG_N ? SONG_N : SONG_N0;
+    if (size > at + sn && state_take(b + at + sn, size - at - sn) == 0)
+        eng_init(0);
+    h1_loop_load(b, at + sn);
 }
 
 uint32_t h1_loop_gen(void) { return eng_loop_gen(); }

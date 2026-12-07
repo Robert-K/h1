@@ -161,12 +161,15 @@ erased at start, before the sound, or once the loop is stopped and nothing sound
 of up to 20,224 bytes (`H1_LOOP_MAX` must stay under it). Before
 the ring the loop was store object `OBJ_LOOP` (0xDE000); it is read once, when the ring holds none.
 
-Loop slots: eight loops kept apart from the ring, under it (app.c `slot_put` / `slot_get` / `slot_clear`, 0x97000..0xBEFFF,
-five sectors each, one record at a slot's start: a header page, magic `H1SS`, length and CRC-32, then the loop
-and song blobs as the ring has them). The core does the gestures (`h1_slots`: SAVE or SEL with a white key, SAVE and REC with one to clear, which erases the slot's first sector) and
-the port the flash. A store erases its five sectors at once, so it is refused while the sequencer runs. A load
-is `EV_LOAD`: the engine stops what plays, takes the blob straight from the flash with `h1_loop_load` (in the
-render, which runs only when no erase or write is under way) and starts again if it played; `slot_get` sets
+Slots: eight copies of the loop, its song and the state, kept apart from the ring, under it (app.c `slot_put` / `slot_get` / `slot_clear`,
+0x97000..0xC6FFF, six sectors each, one record at a slot's start: a header page, magic `H1SS`, length and CRC-32,
+then the loop and song blobs as the ring has them and the state's; at most 22,588 bytes, of 24,320). A record of
+the loop and song alone (unreleased builds, five sectors a slot) loads those and leaves the state. The core does the gestures (`h1_slots`: SAVE or SEL with a white key, SAVE and REC with one to clear, which erases the slot's first sector) and
+the port the flash. A store erases its six sectors at once, so it is refused while the sequencer runs. A load
+is `EV_LOAD`: the engine stops what plays, takes the record straight from the flash with `slot_take` (in the
+render, which runs only when no erase or write is under way): the state, then `eng_init`, then the loop and song with
+`h1_loop_load`; with no record (an empty slot), the state as new and the loop empty. It starts again if it played, and
+the UI, seeing `eng_loaded` move, follows the state on its next frame and marks it to be saved; `slot_get` sets
 `ring_force` when it is asked for a load (the view only looks, for `h1_song_layers`' dots), so the ring then keeps the loaded loop through a power-off. The step
 pattern is 64 steps of up to eight notes, on a 1/8, 1/16 or 1/32 grid, and is saved with the
 rest of the state. `eng_seq_info` gives the picture what it needs to draw the progress line or
