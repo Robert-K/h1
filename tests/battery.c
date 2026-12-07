@@ -2,7 +2,7 @@
  *
  *   at boot     the first reading within five seconds: the white keys fill in from the left to the level
  *               (a quarter of them a bar, the first quarter at none), two seconds; a later first reading, nothing
- *   HOME held   HUSH and the same, for as long as it is held; USB power: all sixteen, filling over and over
+ *   HOME held   HUSH and the same, for as long as it is held; USB power: a sweep, two keys lit and a dimmer tail
  *   the last bar  BATTERY LOW, again every five minutes while it lasts; once it is back, nothing */
 #include <stdio.h>
 #include <string.h>
@@ -90,14 +90,22 @@ int main(int argc, char **argv)
     h1_battery(4);
     h1_button(H1_BTN_HOME, 1);
     go(1300);
-    CHECK(h1_key_leds() == whites(16), "USB power: all sixteen");
     {
-        int fell = 0, i;
-        for (i = 0; i < 50; i++) {
+        uint32_t all = 0, tail = 0, was = h1_key_leds();
+        int few = 1, apart = 1, moved = 0, i;
+        for (i = 0; i < 80; i++) {
             go(17);
-            fell |= h1_key_leds() != whites(16);
+            m = h1_key_leds();
+            few &= __builtin_popcount(m) <= 2 && (m & ~whites(16)) == 0;
+            apart &= (m & h1_key_mid()) == 0;
+            all |= m;
+            tail |= h1_key_mid();
+            moved |= m != was;
+            was = m;
         }
-        CHECK(fell, "USB power: filling over and over");
+        CHECK(few, "USB power: two white keys lit at most");
+        CHECK(all == whites(16) && moved, "USB power: the light sweeps them all, over and over");
+        CHECK(tail && apart, "USB power: a dimmer tail behind it");
     }
     h1_button(H1_BTN_HOME, 0);
     go(100);
