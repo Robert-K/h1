@@ -47,6 +47,7 @@ void h1_clock_out(void (*fn)(uint8_t status, uint8_t d1, uint8_t d2, uint32_t fr
 void h1_master(int level);                       /* where the volume knob stands, 0..1000, every frame. The
                                                   * core shows it (a ring while it turns) and, with EDIT held,
                                                   * takes it as the volume of the instrument in hand */
+void h1_battery(int level);                      /* every frame: 0..3 bars, 4 USB power, -1 not read yet */
 int h1_global_volume(void);                      /* The port owns MASTER's gain and asks this first: -1, the
                                                   * gain follows the knob; 0..1000, it is held there (the knob
                                                   * was last the instrument's and has not come back through

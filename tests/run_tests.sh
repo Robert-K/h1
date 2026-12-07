@@ -118,6 +118,11 @@ ASAN_OPTIONS=detect_leaks=0 build/h1slots
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/*.c tests/tempo.c -o build/h1tempo -lm
 ASAN_OPTIONS=detect_leaks=0 build/h1tempo
+# the battery: the white keys at boot and with HOME held, BATTERY LOW on the last bar
+"${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
+    core/*.c tests/battery.c -o build/h1battery -lm
+ASAN_OPTIONS=detect_leaks=0 build/h1battery
+ASAN_OPTIONS=detect_leaks=0 build/h1battery late
 # g_line against a distance worked out in floats at every pixel: never more than one ink level off
 "${CC:-cc}" -std=c99 -O1 -g -ffp-contract=off -fsanitize=address,undefined -fno-sanitize-recover=all -w \
     core/gfx.c tests/lines.c -o build/h1lines -lm

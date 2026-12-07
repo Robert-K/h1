@@ -215,6 +215,12 @@ The picture's beat (`beat_out`, `Vis.beat`) is `lfo_clock` too, so it falls on t
 runs. While EDIT is held the toast is the tempo, drawn as a white band with the number cut out of it for the
 first 75 ms of each beat, as an instrument's name comes up.
 
+The battery is the port's `plat_battery` (0..3 bars, 4 USB power, -1 not read), passed each frame with
+`h1_battery`. `batt_keys` in `ui.c` fills the white keys at 30 ms a key, four a bar, and comes first in
+`h1_key_leds`; the gauge's unlit white keys are `h1_key_dim`'s. It shows for two seconds after the first reading,
+if that comes within five seconds of start, and while HOME's hold (HUSH) lasts. Bar 0 toasts `BATTERY LOW`, again
+every five minutes while it lasts.
+
 Every note carries a velocity: the panel's keys KEY VEL's (127 unless set), or with KEY VEL on TOUCH what
 the port read from the key (`h1_key_vel`: on the device fm1-base's lib/touch, which app.c turns on only
 then, `h1_key_touch`), MIDI what it was sent with. A voice turns it into

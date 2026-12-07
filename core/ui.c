@@ -20,6 +20,8 @@
  *   ENV held   resets the four knobs of the algorithm in hand; held on, this instrument (every
  *              algorithm's knobs and its pages); held four seconds, every instrument and the KEYS
  *              and GLOBAL pages (the sequencer and what it holds are left alone)
+ *   HOME held  HUSH, and the battery on the white keys, filling in from the left (on USB power, all of
+ *              them, over and over); once at boot too. The last bar: BATTERY LOW, every five minutes
  *   PLAY REC   the sequencer. Loop: REC arms a take, or overdubs while it plays. Step: REC is
  *              step-write. REC held clears.
  *   OCT- OCT+  octave, three each way, keys held moving with it; both, back to the middle
@@ -128,6 +130,10 @@ static int active_col = 0;
 static f32 col_v[4], col_vv[4];                  /* the gauges, eased */
 static char toast_s[24];
 static uint32_t loop_full_was;
+static int batt = -1, batt_low, batt_shown;      /* plat_battery's 0..3 bars, 4 USB power, -1 not read yet */
+static uint32_t batt_from, batt_low_ms;
+#define BATT_STEP 30u                            /* ms a key, filling in */
+#define BATT_SHOW 2000u
 static f32 toast_t = 9.0f;
 static f32 vol_t = 9.0f;                         /* seconds since MASTER last moved */
 static int vol_seen = -1;
@@ -1068,6 +1074,8 @@ static APART void holds(void)
         btn_fired[H1_BTN_HOME] = 1;
         eng_post(EV_PANIC, 0);
         toast("HUSH", 0, 0, 0, -1);
+        batt_shown = 1;
+        batt_from = now;
     }
     /* OCT- and OCT+ held together for a second: the USB port plays host to a keyboard, or goes back to the
      * computer. (A tap of both is the middle octave, as it was.) Never saved: every start is a USB device. */
@@ -1676,6 +1684,43 @@ static void draw_page(void)
     }
 }
 
+void h1_battery(int level) { batt = level; }
+
+static int batt_view(void)
+{
+    return batt >= 0 && batt_shown &&
+           (now - batt_from < BATT_SHOW || ((btn_held >> H1_BTN_HOME) & btn_fired[H1_BTN_HOME]));
+}
+static uint32_t whites(int n)
+{
+    uint32_t m = 0;
+    while (n-- > 0)
+        m |= 1u << WHITE_KEY[n];
+    return m;
+}
+static uint32_t batt_keys(void)
+{
+    uint32_t t = now - batt_from;
+    int n = batt > 3 ? NLAYER : NLAYER / 4 * (batt + 1);
+    if (batt > 3)
+        t %= (uint32_t)(NLAYER + 8) * BATT_STEP;
+    return whites(imin(n, (int)(t / BATT_STEP) + 1));
+}
+static void batt_watch(void)
+{
+    if (batt >= 0 && !batt_shown && tsec < 5.0f) {
+        batt_shown = 1;
+        batt_from = now;
+    }
+    if (batt > 0)
+        batt_low = 0;
+    else if (batt == 0 && (!batt_low || now - batt_low_ms > 300000u)) {
+        batt_low = 1;
+        batt_low_ms = now;
+        toast("BATTERY LOW", 0, 0, 0, -1);
+    }
+}
+
 void ui_frame(uint32_t now_ms)
 {
     f32 dt;
@@ -1703,6 +1748,7 @@ void ui_frame(uint32_t now_ms)
             toast("LAYER ", layers_n, 1, 0, -1);
         layer_rec_was = lr;
     }
+    batt_watch();
     if (eng_loop_full() != loop_full_was) {          /* the loop has no room for another note: say so, every */
         loop_full_was = eng_loop_full();             /* time one is turned away, rather than lose it quietly */
         toast("LOOP FULL", 0, 0, 0, -1);
@@ -1923,6 +1969,8 @@ uint32_t h1_key_leds(void)
     uint32_t m;
     /* The sequencer has the keys on the SEQ page and while steps are written; elsewhere they show what
      * sounds, as they do while playing alone (#49). SETUP's LEDS SEQ: the sequencer has them while it runs. */
+    if (batt_view())
+        return batt_keys();
     if (layview_on())
         return layview_leds();
     if (slot_view())
@@ -1947,6 +1995,8 @@ uint32_t h1_key_dim(void)
 {
     uint32_t m = 0, have = 0;
     int i;
+    if (batt_view())
+        return whites(NLAYER) & ~batt_keys();
     if (slot_view())                             /* the empty slots: the keys there are, unlit */
         return slot_keys(((1u << H1_NSLOT) - 1u) & ~slot_used());
     if (!layview_on())

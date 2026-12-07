@@ -50,6 +50,10 @@ the LFO is now, at its RATE.
 it. TEMPO follows from the second tap: the last four taps' average, a pause of two seconds starting a new count.
 The beat now runs from the loop's start, so the pulse (and ARP's light) falls on the loop's beats.
 
+**The battery**: hold HOME (which still silences everything) and the white keys show the charge, lighting from
+the left: four keys a bar, all sixteen filling over and over on USB power. It shows once at start too. On the
+last bar, a `BATTERY LOW` toast, again every five minutes.
+
 **Loop slots**: eight places for a loop and its song (the steps, the layers, SONG's parts, the sequencer's
 settings), on the first eight white keys. SAVE + a key stores, stopped only (`SAVED 3`, `STOP TO SAVE`); SEL + a key
 loads, playing on if the loop played (`LOADED 3`, `SLOT 3 EMPTY`). Holding SAVE or SEL shows the slots on their keys: used ones lit, empty ones glowing, the rest dark.
