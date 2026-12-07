@@ -58,7 +58,8 @@ The beat now runs from the loop's start, so the pulse (and ARP's light) falls on
 dot), ARP while the arpeggiator is on, and the dot of the layer being recorded.
 
 **The battery**: hold HOME (which still silences everything) and the white keys show the charge, lighting from
-the left: four keys a bar, all sixteen filling over and over on USB power. It shows once at start too. On the
+the left: four keys a bar, and on USB power a light sweeping across them with a fading tail. Letting go of HOME
+ends it. It shows once at start too. On the
 last bar, a `BATTERY LOW` toast, again every five minutes.
 
 **Save slots**: eight copies of everything, on the first eight white keys. A slot holds the loop and its song (the

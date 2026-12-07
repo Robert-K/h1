@@ -21,8 +21,8 @@
  *   ENV held   resets the four knobs of the algorithm in hand; held on, this instrument (every
  *              algorithm's knobs and its pages); held four seconds, every instrument and the KEYS
  *              and GLOBAL pages (the sequencer and what it holds are left alone)
- *   HOME held  HUSH, and the battery on the white keys, filling in from the left (on USB power, all of
- *              them, over and over); once at boot too. The last bar: BATTERY LOW, every five minutes
+ *   HOME held  HUSH, and the battery on the white keys, filling in from the left (on USB power, a
+ *              sweep with a tail, over and over), until HOME is let go; once at boot too. The last bar: BATTERY LOW, every five minutes
  *   PLAY REC   the sequencer. Loop: REC arms a take, or overdubs while it plays. Step: REC is
  *              step-write. REC held clears.
  *   OCT- OCT+  octave, three each way, keys held moving with it; both, back to the middle
@@ -141,9 +141,11 @@ static int active_col = 0;
 static f32 col_v[4], col_vv[4];                  /* the gauges, eased */
 static char toast_s[24];
 static uint32_t loop_full_was;
-static int batt = -1, batt_low, batt_shown;      /* plat_battery's 0..3 bars, 4 USB power, -1 not read yet */
+static int batt = -1, batt_low, batt_shown, batt_boot;      /* plat_battery's 0..3 bars, 4 USB power, -1 not read yet */
 static uint32_t batt_from, batt_low_ms;
-#define BATT_STEP 30u                            /* ms a key, filling in */
+#define BATT_STEP 15u                            /* ms a key, filling in */
+#define BATT_SWEEP 35u                           /* ms a key, USB power's sweep */
+#define BATT_TAIL 5
 #define BATT_SHOW 2000u
 static f32 toast_t = 9.0f;
 static f32 vol_t = 9.0f;                         /* seconds since MASTER last moved */
@@ -1243,6 +1245,7 @@ static APART void holds(void)
         eng_post(EV_PANIC, 0);
         toast("HUSH", 0, 0, 0, -1);
         batt_shown = 1;
+        batt_boot = 0;
         batt_from = now;
     }
     /* OCT- and OCT+ held together for a second: the USB port plays host to a keyboard, or goes back to the
@@ -1857,8 +1860,9 @@ void h1_battery(int level) { batt = level; }
 
 static int batt_view(void)
 {
+    uint32_t show = batt > 3 ? (uint32_t)(NLAYER + BATT_TAIL) * BATT_SWEEP : BATT_SHOW;
     return batt >= 0 && batt_shown &&
-           (now - batt_from < BATT_SHOW || ((btn_held >> H1_BTN_HOME) & btn_fired[H1_BTN_HOME]));
+           ((batt_boot && now - batt_from < show) || ((btn_held >> H1_BTN_HOME) & btn_fired[H1_BTN_HOME]));
 }
 static uint32_t whites(int n)
 {
@@ -1867,18 +1871,26 @@ static uint32_t whites(int n)
         m |= 1u << WHITE_KEY[n];
     return m;
 }
+static uint32_t batt_sweep(int lo, int hi)      /* the keys lo..hi behind the sweep's head */
+{
+    int head = (int)((now - batt_from) / BATT_SWEEP % (NLAYER + BATT_TAIL)), i;
+    uint32_t m = 0;
+    for (i = 0; i < NLAYER; i++)
+        if (head - i >= lo && head - i <= hi)
+            m |= 1u << WHITE_KEY[i];
+    return m;
+}
 static uint32_t batt_keys(void)
 {
-    uint32_t t = now - batt_from;
-    int n = batt > 3 ? NLAYER : NLAYER / 4 * (batt + 1);
     if (batt > 3)
-        t %= (uint32_t)(NLAYER + 8) * BATT_STEP;
-    return whites(imin(n, (int)(t / BATT_STEP) + 1));
+        return batt_sweep(0, 1);
+    return whites(imin(NLAYER / 4 * (batt + 1), (int)((now - batt_from) / BATT_STEP) + 1));
 }
+static uint32_t batt_mid(void) { return batt > 3 ? batt_sweep(2, BATT_TAIL - 1) : 0u; }
 static void batt_watch(void)
 {
     if (batt >= 0 && !batt_shown && tsec < 5.0f) {
-        batt_shown = 1;
+        batt_shown = batt_boot = 1;
         batt_from = now;
     }
     if (batt > 0)
@@ -2170,7 +2182,7 @@ uint32_t h1_key_dim(void)
     uint32_t m = 0, have = 0;
     int i;
     if (batt_view())
-        return whites(NLAYER) & ~batt_keys();
+        return whites(NLAYER) & ~batt_keys() & ~batt_mid();
     if (slot_view())                             /* the empty slots: the keys there are, unlit */
         return slot_keys((((1u << H1_NSLOT) - 1u) & ~slot_used()) |
                          (slot_cur >= 0 && slot_pulse() <= 0.25f ? 1u << slot_cur : 0u));
@@ -2211,6 +2223,8 @@ uint32_t h1_button_leds(void)
 uint32_t h1_key_mid(void)
 {
     f32 a = slot_pulse();
+    if (batt_view())
+        return batt_mid();
     if (a <= 0.25f || a > 0.7f)
         return 0;
     if (layview_on())
