@@ -791,7 +791,7 @@ static APART void draw_layview(void)
     }
     if (lv_pin)
         for (i = 0; i < 4; i++) {
-            f32 x = i & 1 ? 234.0f : 6.0f, y = i & 2 ? 200.0f : 31.0f;
+            f32 x = i & 1 ? 234.0f : 5.0f, y = i & 2 ? 206.0f : 31.0f;
             f32 dx = i & 1 ? -8.0f : 8.0f, dy = i & 2 ? -8.0f : 8.0f;
             g_line(x, y, x + dx, y, 1.6f, 0.8f);
             g_line(x, y, x, y + dy, 1.6f, 0.8f);
