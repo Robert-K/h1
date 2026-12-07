@@ -1,5 +1,26 @@
 # h1 (or handy-1)
 
+## What this fork adds
+
+- **Velocity from the keys:** notes play louder the harder you press, no hardware mod
+- **Effects per instrument:** each instrument keeps its own echo and reverb, so changing instrument no longer changes the effects on the loop
+- **MIDI clock:** follow a DAW or drum machine's tempo, or send yours to them
+- **Saved loops:** keep up to eight loops and switch between them (SAVE or SEL + a white key)
+- **Loops of any length:** no need to set the bar count first; the loop ends on the bar where you press REC again
+- **Tempo-synced LFO:** or one that restarts with each note
+- **Tap tempo:** hold EDIT and tap the first key
+- **Undo:** hold REC to remove the last layer you recorded
+- **Battery gauge:** hold HOME and the white keys show the charge
+- **Lighter on the CPU:** stacked layers cost up to half as much, so busy loops crackle less
+
+### Changes from h1
+
+- **Resets:** hold ENV to reset the algorithm, two seconds for the instrument, four for everything. SAVE is for saved loops now; a tap still saves the settings.
+- **Velocity:** the keys play at touch velocity from the start. Set KEY VEL on the PLAY page to 127 for the old fixed velocity.
+- **PLAY page:** FX (EACH or ALL) is gone, since every instrument has its own effects. CLOCK takes its place.
+- **USB recording:** always at full level. MASTER only sets the speaker and headphones.
+- **Octaves:** three each way, and notes you hold move with the octave.
+
 Custom firmware for the M-VAVE FM-1. Sixteen instruments with dynamic visuals. Eight algorithms 
 and four live knobs, plus a loop recorder, a step sequencer, an arpeggiator and a metronome. 
 Works on both the original flash chip and the newer UC25HQ80. Uses fm1-base.
@@ -147,13 +168,13 @@ it: the FM-1 isn't a sound card for the computer.
 
 | Channels | What's on them |
 |---|---|
-| 1-2 | The whole mix at the MASTER volume, the same as the speaker |
+| 1-2 | The whole mix, at full level whatever MASTER is set to |
 | 3-4 | Stem 1: the instrument of the first layer in the layer view |
 | 5-6 | Stem 2: the instrument of the next layer on another instrument |
 | 7-8 | Stem 3: the next one again |
 | 9-10 | Stem 4: everything else |
 
-Each stem is an instrument at its own volume, TONE and MASTER, dry: ECHO, SPACE, the metronome and
+Each stem is an instrument at its own volume and TONE, dry: ECHO, SPACE, the metronome and
 the cue voice are only on 1-2, because they run over the whole mix. With fewer than three instruments
 on the loop's layers, the instrument in hand takes the next free stem, so without LAYERS what you
 play is on 3-4. Two layers on the same instrument share its stem. A layer keeps its stem while muted, so a take
@@ -214,7 +235,7 @@ to a DAW. Hold both again to go back. It's never kept, so the FM-1 always starts
 | REC / PLAY | Loop: REC arms a take, again closes it, again overdubs. PLAY stops and starts it, and the loop is kept through a power-off. Step: REC turns step-write on and off, PLAY runs the pattern |
 | EDIT | Pins the knob strip on the home screen. On a settings page: back home with the strip up. Writing steps: leaves a rest |
 | OCT − / + | Octave, three each way. Keys held go with it, without playing again. Press both for the middle octave |
-| MASTER | Volume of everything. A ring in the middle of the screen shows it while it turns, marked GLOBAL |
+| MASTER | Volume of the speaker and headphones (USB records at full level). A ring in the middle of the screen shows it while it turns, marked GLOBAL |
 | hold EDIT, turn MASTER or SELECT | Volume of the instrument in hand. The same ring, marked INSTRUMENT. MASTER sets it to where the knob stands, SELECT moves it a step a click. Holding EDIT alone shows where it stands |
 | hold EDIT, tap the first key | Tap tempo. While EDIT is held the tempo is shown under the ring (`120 BPM`), flashing on the beat, and the first key (F3) pulses with it; tap that key and TEMPO follows from the second tap (the last four taps' average; a pause of two seconds starts again). Stopped, the beat starts at your tap. With CLOCK IN the outside clock has the tempo: it says `CLOCK IN` and the taps change nothing |
 | hold SEQ | Swap LOOP and STEP |

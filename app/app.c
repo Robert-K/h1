@@ -701,7 +701,7 @@ void app_render(int32_t *lr, uint32_t n, uint32_t master_q12)
     render_t0 = now24();
 #if PLAT_USB_CH >= 8
     uint32_t run = 0;
-    int16_t *u = plat_usb_ch(0, &run);                      /* the stems, at MASTER too (NULL: nobody records) */
+    int16_t *u = plat_usb_ch(0, &run);                      /* (NULL: nobody records) */
 #endif
     h1_render(lr, n);                                       /* 24-bit, already limited */
     for (i = 0; i < n; i++) {
