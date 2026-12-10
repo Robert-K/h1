@@ -1,5 +1,9 @@
 # h1 (or handy-1)
 
+A fork of [Jake Handy's h1](https://github.com/jakehandy/h1). **To install it,** download the files
+of the [latest release](https://github.com/Robert-K/h1/releases/latest) and follow
+[Install](#install). The Firmware Hub's h1 card installs upstream h1, without the changes below.
+
 ## What this fork adds
 
 - **Velocity from the keys:** notes play louder the harder you press, no hardware mod
@@ -31,11 +35,9 @@ record h1 straight into a computer or a phone. MIDI in works over USB and the TR
 at their velocity, and CC 20 to 23 turn the four knobs. MIDI out is USB only, on channel 1: the
 FM-1's TRS jack is an input. See [USB audio and MIDI](#usb-audio-and-midi).
 
-[![Install on The Firmware Hub](https://img.shields.io/badge/install-The%20Firmware%20Hub-c8ff4a?style=for-the-badge)](https://thefirmwarehub.com/firmware/h1/)
+[![Download the fork](https://img.shields.io/github/v/release/Robert-K/h1?label=download%20the%20fork&style=for-the-badge&color=c8ff4a)](https://github.com/Robert-K/h1/releases/latest)
 
-The easiest way to install h1 is [its listing on The Firmware Hub](https://thefirmwarehub.com/firmware/h1/):
-connect the FM-1 over USB in Chrome or Edge and press **Install**. [Install](#install) below has
-the details and the manual `.fwsc` route.
+[Install](#install) below takes about two minutes from a terminal.
 
 <p>
 <img src="docs/img/cozy.webp" width="104" alt="COZY"> <img src="docs/img/orbit.webp" width="104" alt="ORBIT"> <img src="docs/img/koi.webp" width="104" alt="KOI"> <img src="docs/img/haunt.webp" width="104" alt="HAUNT"> <img src="docs/img/tide.webp" width="104" alt="TIDE">
@@ -78,7 +80,7 @@ same C code that goes on the device, and can play other FM-1 firmwares too.
 
 ## Install
 
-> **h1 is new.** Its releases have been installed and played on one FM-1, a unit bought in
+> **h1 is new.** Upstream h1's releases have been installed and played on one FM-1, a unit bought in
 > November 2026: v0.1.0 from the stock firmware, each later one over the one before. A tester put
 > v0.2.1 on a unit with the older flash chip, over stock V16
 > ([#25](https://github.com/jakehandy/h1/issues/25)). Going back to stock through the Hub's
@@ -95,34 +97,32 @@ same C code that goes on the device, and can play other FM-1 firmwares too.
 - h1 is community firmware with no warranty. You install it at your own risk. It has nothing to
   do with M-VAVE.
 
-### From the stock firmware (V15)
+### Install this fork
 
-If the FM-1 runs something older than V15, update it to V15 with M-VAVE's updater first.
+It works from the stock firmware (V15 or newer), from upstream h1 and from other custom firmwares.
+If the FM-1 runs something older than V15, update it to V15 with M-VAVE's updater first. You need
+Python 3.
 
-1. Connect the FM-1 over USB to a computer running Chrome or Edge.
-2. Open [h1 on The Firmware Hub](https://thefirmwarehub.com/firmware/h1/), press **Connect FM-1** and allow
-   MIDI.
-3. Press **Install** on h1. It takes about a minute. Keep the cable in until the FM-1 restarts
-   into h1.
+1. From the [latest release](https://github.com/Robert-K/h1/releases/latest), download
+   `h1-X.Y.Z.fwsc`, `fm1_install.py` and `fm1ports.py` into one folder.
+2. Connect the FM-1 over USB and close any app that uses its MIDI (a DAW, a browser tab with an
+   FM-1 editor).
+3. In a terminal, in that folder:
 
-### From another custom firmware
+   ```
+   pip3 install mido python-rtmidi
+   python3 fm1_install.py h1-X.Y.Z.fwsc
+   ```
 
-The same three steps. The firmware you are running starts h1's update loader, and the loader
-writes h1. If the Hub says the FM-1 is still in another firmware's update mode, finish that update
-with that firmware's installer first.
+   It asks before it writes. It takes about a minute: keep the cable in until the FM-1 restarts
+   into h1 and the installer says `done`.
 
-### From a terminal
+If the FM-1 is still in another firmware's update mode, finish that update with that firmware's
+installer first. `python3 fm1_install.py --info` tells you what the FM-1 runs: this fork answers
+`FM-1_482…`, upstream h1 `FM-1_481…`.
 
-Download `h1-X.Y.Z.fwsc` from [Releases](https://github.com/jakehandy/h1/releases), then from a
-clone of this repo (`git clone --recurse-submodules`):
-
-```
-pip3 install mido python-rtmidi
-python3 base/tools/fm1_install.py h1-X.Y.Z.fwsc
-```
-
-It works from V15 and from other firmwares, asks before it writes, and checks what the FM-1
-answers afterwards.
+Upstream h1 is on [The Firmware Hub](https://thefirmwarehub.com/firmware/h1/), installed in Chrome
+or Edge with no terminal. That one doesn't have this fork's changes.
 
 ## Leave h1 again
 

@@ -99,8 +99,8 @@ wasm = open(os.path.join(root, "build/h1-core.wasm"), "rb").read()
 mem = check(wasm)
 manifest = {"rfm1": 1, "abi": 6, "id": "h1", "name": "h1", "version": a.version,
             "license": "MIT",
-            "source_url": "https://github.com/jakehandy/h1" + ("@" + commit if commit else ""),
-            "authors": ["Jake Handy"], "built_by": "h1 tools/build_rfm1.sh, clang wasm32",
+            "source_url": "https://github.com/Robert-K/h1" + ("@" + commit if commit else ""),
+            "authors": ["Jake Handy", "Robert Kossessa"], "built_by": "h1 tools/build_rfm1.sh, clang wasm32",
             "memory_mib": mem // (1024 * 1024)}
 out = wasm + section("rfm1", json.dumps(manifest, indent=1).encode())
 out += section("rfm1.credits", "h1, a firmware for the M-VAVE FM-1, by Jake Handy.\n".encode())

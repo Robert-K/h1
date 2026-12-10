@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.5.0
+
+Identity `FM-1_482000500`. The first release of the Robert-K fork, from github.com/Robert-K/h1, on its own
+identity: upstream h1 is `FM-1_481`. It installs over upstream h1 and over any other firmware.
 
 Saved states and loops from 0.4.0 load as they were; every new setting starts as before, but KEY VEL, which
 starts on TOUCH. A new h1 (or an empty slot) starts with BARS on FREE.

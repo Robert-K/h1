@@ -1,6 +1,6 @@
 # Every pull request and every push to main: the host tests (no toolchain), then the firmware itself with
 # JieLi's toolchain, the same way the release builds it. The package is kept as the run's artifact for
-# looking at sizes and the map; it is a development build (identity FM-1_48100), not a release and not
+# looking at sizes and the map; it is a development build (identity FM-1_48200), not a release and not
 # attested. Releases come from release.yml.
 name: CI
 
@@ -91,7 +91,7 @@ jobs:
             app/build/h1.sym
             app/build/firmware.json
           if-no-files-found: error
-      # The next release, built as it will be (identity FM-1_481XXYYZZ, from the newest heading of CHANGELOG.md)
+      # The next release, built as it will be (identity FM-1_482XXYYZZ, from the newest heading of CHANGELOG.md)
       # with "-test" on its name, to try on an FM-1 before the tag. Not attested and not a release: The Firmware
       # Hub only takes releases.
       - name: Build the next release's test package

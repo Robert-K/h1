@@ -32,8 +32,8 @@ below because the route differs:
       [ARCHITECTURE.md](ARCHITECTURE.md)). The build refuses when they don't.
 - [ ] Get the package to test: Actions, **Build and attest firmware**, **Run workflow** on that
       commit, then download the run's `packages` artifact. That is `h1.fwsc`, a development build
-      with identity `FM-1_48100`.
-- [ ] Type `FM-1_481` into the identity checker on the
+      with identity `FM-1_48200`.
+- [ ] Type `FM-1_482` into the identity checker on the
       [Hub's submit page](https://thefirmwarehub.com/submit/) and confirm no other firmware uses
       it. If it is taken, change `id_prefix` in `app/fm1.toml` and build again.
 - [ ] Back up the test FM-1 with whatever it runs now. On Windows,
@@ -46,7 +46,7 @@ below because the route differs:
 - [x] Start from official V15 (the Hub's **Back to official V15** puts it there).
 - [x] Install `h1.fwsc`: `python3 base/tools/fm1_install.py h1.fwsc`. It finishes without an error
       and the FM-1 restarts into h1 (COZY comes up).
-- [x] `python3 base/tools/fm1_install.py --info` answers `FM-1_48100`.
+- [x] `python3 base/tools/fm1_install.py --info` answers `FM-1_48200`.
 - [x] The computer shows the USB device as `h1 FM-1`.
 
 ## 2. It works
@@ -104,7 +104,7 @@ below because the route differs:
 ## 4. Install from another firmware
 
 - [ ] From that other custom firmware, install `h1.fwsc` again. It starts, and `--info` answers
-      `FM-1_48100`.
+      `FM-1_48200`.
 - [ ] Install `h1.fwsc` over h1 itself (an update). Settings are kept.
 
 ## 5. A newer-flash unit
@@ -134,7 +134,7 @@ P25Q80 (`0x856014`). A firmware that only knows the Puya can't save or update on
       from `dist/h1.rfm1`'s (0.2.2 went out with the simulator still on 0.2.1, #46).
 - [ ] Merge to `main`. `fmhub.json` has to be in the root of the default branch.
 - [ ] Tag: `git tag vX.Y.Z && git push origin vX.Y.Z` (the `v` and three numbers: `v0.3.0`). The workflow builds `h1-X.Y.Z.fwsc`
-      (identity `FM-1_481XXYYZZ`: v0.2.0 is `FM-1_481000200`), tests, attests and publishes the
+      (identity `FM-1_482XXYYZZ`: v0.5.0 is `FM-1_482000500`), tests, attests and publishes the
       release.
 - [ ] Install the released `h1-X.Y.Z.fwsc` once on the FM-1, as a last check of the exact file.
 - [ ] Submit at [thefirmwarehub.com/submit](https://thefirmwarehub.com/submit/).

@@ -1,6 +1,6 @@
 # h1's build settings for fm1-base's tools/build.py (../build.sh runs it; the keys are explained at its top)
 name = "h1"                    # names the build's files: app/build/h1.fwsc, h1-X.Y.Z.fwsc
-id_prefix = "FM-1_481"         # h1's own package identity: dev builds FM-1_48100, releases FM-1_481XXYYZZ
+id_prefix = "FM-1_482"         # this fork's own package identity, apart from upstream h1's FM-1_481: dev builds FM-1_48200, releases FM-1_482XXYYZZ
 usb_manufacturer = "h1"
 usb_product = "h1 FM-1"
 # the core is the DSP and the drawing: separate units at -O2
@@ -50,14 +50,14 @@ usb_serial = true
 lcd_panel = true
 # firmware.json, for firmware hubs (base/docs/FIRMWARE-JSON.md): the build writes it from these
 # the name people see on a listing; name above stays "h1" (file names, id, USB names)
-title = "handy-1 (h1)"
+title = "handy-1 (h1), Robert-K fork"
 tagline = "Sixteen animated instruments for the FM-1"
-repo = "https://github.com/jakehandy/h1"
+repo = "https://github.com/Robert-K/h1"
 licence = "MIT"
 credits = "h1 is built on fm1-base by Charles Vestal and felucca-bsp, which come from Felucca by Leo Kuroshita, Hügelton Instruments."
-author = "Jake Handy"
+author = "Jake Handy, fork by Robert Kossessa"
 description = "Sixteen instruments, each a full-screen animated picture you play. PRESETS changes the instrument, ALGORITHM changes its character, and the four knobs always shape the sound and the picture together. With a loop recorder, a step sequencer, an arpeggiator and a metronome."
 tags = ["synth", "sequencer", "experimental"]
-install = "https://github.com/jakehandy/h1#install"
+install = "https://github.com/Robert-K/h1#install"
 site = "https://jakehandy.com/h1"
 screenshot = "docs/img/cozy.png"

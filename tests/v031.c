@@ -40,6 +40,8 @@ static void tap(int b) { h1_button(b, 1); go(40); h1_button(b, 0); go(40); }
 static void hold(int b, int msec) { h1_button(b, 1); go(msec); h1_button(b, 0); go(40); }
 static void note(int key, int msec) { h1_key(key, 1); go(msec); h1_key(key, 0); go(60); }
 static void inst(int i) { h1_encoder(H1_ENC_PRESET, i - h1_instrument()); go(600); }
+/* a layer that is heard rests at mid and is lit while it sounds */
+static uint32_t shown(void) { return h1_key_leds() | h1_key_mid(); }
 static int gated(void)
 {
     int v, n = 0;
@@ -244,7 +246,7 @@ int main(void)
     CHECK(heard(5000) == 3u, "both are heard");
     h1_button(H1_BTN_PLAY, 1);
     go(400);
-    CHECK(h1_key_leds() == (1u << WHITE[0] | 1u << WHITE[1]), "PLAY held: the white keys show the layers there");
+    CHECK(shown() == (1u << WHITE[0] | 1u << WHITE[1]), "PLAY held: the white keys show the layers there");
     h1_key(WHITE[0], 1); go(100); h1_key(WHITE[0], 0); go(40);
     h1_button(H1_BTN_PLAY, 0);
     go(100);
@@ -308,7 +310,7 @@ int main(void)
     /* ---- the layer view pinned: PLAY held long with nothing touched ---- */
     hold(H1_BTN_PLAY, 800);
     go(300);
-    CHECK(h1_key_leds() == 1u << WHITE[1], "PLAY held long and let go: the view stays");
+    CHECK(shown() == 1u << WHITE[1], "PLAY held long and let go: the view stays");
     {
         SeqInfo si;
         eng_seq_info(&si);
@@ -335,7 +337,7 @@ int main(void)
         eng_seq_info(&si);
         CHECK(si.loop_state == LOOP_IDLE, "pinned: a tap of PLAY stops");
     }
-    CHECK(h1_key_leds() == 1u << WHITE[1], "and the view stays");
+    CHECK(shown() == 1u << WHITE[1], "and the view stays");
     tap(H1_BTN_PLAY);
     go(200);
     {
@@ -345,10 +347,10 @@ int main(void)
     }
     h1_button(H1_BTN_PLAY, 1);
     go(800);
-    CHECK(h1_key_leds() != 1u << WHITE[1], "PLAY held long again: the view closes, PLAY still held");
+    CHECK(shown() != 1u << WHITE[1], "PLAY held long again: the view closes, PLAY still held");
     h1_button(H1_BTN_PLAY, 0);
     go(300);
-    CHECK(h1_key_leds() != 1u << WHITE[1], "and stays closed when it is let go");
+    CHECK(shown() != 1u << WHITE[1], "and stays closed when it is let go");
     {
         SeqInfo si;
         eng_seq_info(&si);
@@ -361,13 +363,13 @@ int main(void)
     h1_key(WHITE[1], 1); go(100); h1_key(WHITE[1], 0); go(40);
     h1_button(H1_BTN_PLAY, 0);
     go(300);
-    CHECK((st.layer[1].rsv[1] & LAY_MUTE) && h1_key_leds() == 0,
+    CHECK((st.layer[1].rsv[1] & LAY_MUTE) && shown() == 0,
           "pinned once held long: a key touched after that still leaves it pinned");
     h1_key(WHITE[1], 1); go(100); h1_key(WHITE[1], 0); go(40);
     CHECK(!(st.layer[1].rsv[1] & LAY_MUTE), "and a tap unmutes, PLAY not held");
     tap(H1_BTN_FX);
     go(300);
-    CHECK(h1_page() == PG_FX && h1_key_leds() != 1u << WHITE[1], "pinned, another button closes it and does its own");
+    CHECK(h1_page() == PG_FX && shown() != 1u << WHITE[1], "pinned, another button closes it and does its own");
     tap(H1_BTN_HOME);
     go(300);
     {
